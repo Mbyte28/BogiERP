@@ -373,6 +373,19 @@ describe("InventarioPage", () => {
     ).toBe(false);
   });
 
+  it("retira las descripciones de los paneles y usa el icono clipboard-pen", async () => {
+    simularApi();
+    renderizar();
+
+    await screen.findAllByText("Leche entera");
+    const botonRegistro = screen.getByRole("button", { name: "Registrar inventario" });
+    expect(botonRegistro.querySelector("svg")?.getAttribute("class")).toContain(
+      "clipboard-pen",
+    );
+    expect(screen.queryByText(/Controla stock, imágenes y mermas/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pérdidas registradas/)).not.toBeInTheDocument();
+  });
+
   it("no muestra la descripción dentro del modal de registrar inventario", async () => {
     simularApi();
     renderizar();

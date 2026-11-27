@@ -47,9 +47,6 @@ export function MermasPanel() {
       <CardHeader className="flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Mermas del mes</CardTitle>
-          <p className="mt-1 text-sm text-ink-soft">
-            Pérdidas registradas. Se descuentan de la ganancia del mes.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input

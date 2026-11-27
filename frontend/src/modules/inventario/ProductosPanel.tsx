@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  ClipboardPen,
   Image as ImageIcon,
   ImagePlus,
   LoaderCircle,
@@ -136,9 +137,6 @@ export function ProductosPanel() {
       <CardHeader className="flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Productos</CardTitle>
-          <p className="mt-1 text-sm text-ink-soft">
-            Controla stock, imágenes y mermas desde un solo lugar.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <CategoriasPanel categorias={categorias.data ?? []} />
@@ -149,7 +147,7 @@ export function ProductosPanel() {
             aria-label="Registrar inventario"
             onClick={() => setRegistroAbierto(true)}
           >
-            <Plus />
+            <ClipboardPen />
             <span className="hidden sm:inline">Registrar inventario</span>
           </Button>
           <Button type="button" size="sm" onClick={() => setFormulario("nuevo")}>
