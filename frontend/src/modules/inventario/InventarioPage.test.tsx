@@ -267,7 +267,9 @@ describe("InventarioPage", () => {
 
     const primeraCelda = tabla.querySelector("tbody tr td");
     expect(primeraCelda).toHaveClass("pr-2");
-    expect(primeraCelda?.firstElementChild).toHaveClass("justify-center", "text-center");
+    const bloqueProducto = primeraCelda?.firstElementChild;
+    expect(bloqueProducto).toHaveClass("justify-center");
+    expect(bloqueProducto?.lastElementChild).toHaveClass("w-40", "shrink-0", "text-left");
 
     const nombres = within(tabla).getAllByText("Leche entera");
     nombres.forEach((nombre) => {

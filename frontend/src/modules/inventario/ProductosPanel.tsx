@@ -258,9 +258,9 @@ export function ProductosPanel() {
                   {items.map((producto) => (
                     <tr key={producto.id}>
                       <td className="py-3 pl-3 pr-2">
-                        <div className="flex items-center justify-center gap-3 text-center">
+                        <div className="flex items-center justify-center gap-3">
                           <Miniatura producto={producto} />
-                          <div className="min-w-0 text-center">
+                          <div className="w-40 shrink-0 text-left">
                             <p className="truncate font-semibold text-ink" title={producto.nombre}>
                               {producto.nombre}
                             </p>
