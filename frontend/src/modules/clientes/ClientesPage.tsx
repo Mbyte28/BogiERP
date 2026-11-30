@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -212,6 +212,7 @@ export default function ClientesPage() {
     queryKey: ["clientes", "deudas", nivel, torre, piso, periodoEnvios],
     queryFn: () => clientesApi.deudas(nivel, torre ?? undefined, piso ?? undefined, periodoEnvios),
     enabled: configurado && hoja?.tipo === "deudas",
+    placeholderData: keepPreviousData,
   });
 
   const idEnvios = hoja?.tipo === "envios" ? hoja.departamento.id : null;
@@ -219,6 +220,7 @@ export default function ClientesPage() {
     queryKey: ["clientes", "envios", idEnvios, periodoEnvios],
     queryFn: () => clientesApi.fiados(idEnvios as number, periodoEnvios),
     enabled: idEnvios !== null,
+    placeholderData: keepPreviousData,
   });
 
   useEffect(() => {
