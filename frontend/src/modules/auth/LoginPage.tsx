@@ -125,7 +125,7 @@ export default function LoginPage() {
         </Card>
 
         <p className="mt-6 text-center text-[11px] text-ink-soft">
-          Acceso interno · Tienda Condominio
+          Acceso interno · BogiCondominios
         </p>
       </div>
     </div>
