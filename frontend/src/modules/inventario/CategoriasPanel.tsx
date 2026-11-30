@@ -3,9 +3,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Settings2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import { inventarioApi, type Categoria } from "@/lib/inventario";
 import { Campo, ESTILO_CAMPO } from "./ProductoForm";
-import { IconoCategoria } from "./IconoCategoria";
+import { ICONOS_CATEGORIA, IconoCategoria } from "./IconoCategoria";
 
 export function CategoriasPanel({ categorias }: { categorias: Categoria[] }) {
   const cliente = useQueryClient();
@@ -18,10 +19,10 @@ export function CategoriasPanel({ categorias }: { categorias: Categoria[] }) {
   const guardar = useMutation({
     mutationFn: () =>
       editando === null
-        ? inventarioApi.crearCategoria({ nombre: nombre.trim(), icono: icono.trim() || "package" })
+        ? inventarioApi.crearCategoria({ nombre: nombre.trim(), icono })
         : inventarioApi.actualizarCategoria(editando, {
             nombre: nombre.trim(),
-            icono: icono.trim() || "package",
+            icono,
           }),
     onSuccess: async () => {
       await cliente.invalidateQueries({ queryKey: ["categorias"] });
@@ -73,11 +74,17 @@ export function CategoriasPanel({ categorias }: { categorias: Categoria[] }) {
         <span className="hidden sm:inline">Categorías</span>
       </Button>
 
-      <Sheet open={abierto} onOpenChange={(estado) => !estado && limpiar()}>
+      <Sheet
+        open={abierto}
+        onOpenChange={(estado) => {
+          setAbierto(estado);
+          if (!estado) limpiar();
+        }}
+      >
         <SheetContent
           side="bottom"
           title="Gestionar categorías"
-          className="sm:inset-y-0 sm:bottom-auto sm:left-auto sm:right-0 sm:h-dvh sm:max-h-none sm:w-[min(100%,440px)] sm:rounded-l-3xl sm:rounded-t-none"
+          className="sm:inset-y-0 sm:bottom-auto sm:left-auto sm:right-0 sm:h-dvh sm:max-h-none sm:w-[min(100%,40rem)] sm:rounded-l-3xl sm:rounded-t-none"
         >
           <div className="flex min-h-0 flex-1 flex-col gap-5">
             <div>
@@ -99,16 +106,32 @@ export function CategoriasPanel({ categorias }: { categorias: Categoria[] }) {
                   placeholder="Ej. Bebidas"
                 />
               </Campo>
-              <Campo id="categoria-icono" label="Icono">
-                <input
-                  id="categoria-icono"
-                  maxLength={60}
-                  value={icono}
-                  onChange={(evento) => setIcono(evento.target.value)}
-                  className={ESTILO_CAMPO}
-                  placeholder="cup-soda"
-                />
-              </Campo>
+              <div className="min-w-0 sm:col-span-2">
+                <p className="text-xs font-semibold text-ink">Icono</p>
+                <div className="mt-2 grid max-h-64 grid-cols-6 gap-2 overflow-y-auto rounded-field border border-line bg-app p-2 sm:max-h-none sm:grid-cols-10">
+                  {ICONOS_CATEGORIA.map(({ clave, etiqueta, Icono }) => {
+                    const activo = icono === clave;
+                    return (
+                      <button
+                        key={clave}
+                        type="button"
+                        aria-label={`Icono ${etiqueta}`}
+                        aria-pressed={activo}
+                        title={etiqueta}
+                        onClick={() => setIcono(clave)}
+                        className={cn(
+                          "flex min-h-12 items-center justify-center rounded-xl border p-2 transition-colors",
+                          activo
+                            ? "border-primary-500 bg-primary-50 text-primary-600"
+                            : "border-transparent bg-surface text-ink-soft hover:bg-white hover:text-ink",
+                        )}
+                      >
+                        <Icono size={24} strokeWidth={1.8} aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="flex gap-2 sm:col-span-2">
                 <Button type="submit" className="flex-1" disabled={guardar.isPending}>
                   {guardar.isPending
@@ -134,8 +157,8 @@ export function CategoriasPanel({ categorias }: { categorias: Categoria[] }) {
             <ul className="min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
               {categorias.map((categoria) => (
                 <li key={categoria.id} className="flex items-center gap-3 py-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
-                    <IconoCategoria nombre={categoria.icono} />
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
+                    <IconoCategoria nombre={categoria.icono} size={22} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-ink">{categoria.nombre}</p>

@@ -74,6 +74,13 @@ export interface DatosMerma {
   motivo?: string;
 }
 
+export interface LineaInventario {
+  productoId: number;
+  cantidad: number;
+  fechaVencimiento?: string | null;
+  costo?: number | null;
+}
+
 function consulta(parametros: object): string {
   const pares = Object.entries(parametros as Record<string, unknown>)
     .filter(([, valor]) => valor !== null && valor !== undefined && valor !== "")
@@ -103,6 +110,17 @@ export function cantidad(valor: string | number | null | undefined): string {
   return new Intl.NumberFormat("es-PE", { maximumFractionDigits: 3 }).format(numero);
 }
 
+/** Convierte el costo total de un lote de kilos al costo por kilo que guarda el backend. */
+export function costoPorKilo(costoTotal: number, kilos: number): number {
+  if (!Number.isFinite(costoTotal) || costoTotal < 0) {
+    throw new Error("El costo registrado no es válido");
+  }
+  if (!Number.isFinite(kilos) || kilos <= 0) {
+    throw new Error("Ingresa stock en kilos antes de registrar el costo total");
+  }
+  return Math.round((costoTotal / kilos + Number.EPSILON) * 100) / 100;
+}
+
 export function fecha(valor: string | null): string {
   if (!valor) return "Sin fecha";
   const fecha = new Date(valor.length === 10 ? `${valor}T00:00:00` : valor);
@@ -122,15 +140,14 @@ export const inventarioApi = {
   crearProducto: (datos: DatosProducto) => api.post<Producto>("/productos", datos),
   actualizarProducto: (id: number, datos: DatosProducto) =>
     api.put<Producto>(`/productos/${id}`, datos),
-  ajustarStock: (id: number, cantidadAjuste: number) =>
-    api.patch<Producto>(`/productos/${id}/stock`, { cantidad: cantidadAjuste }),
-  actualizarCosto: (id: number, costo: number | null) =>
-    api.patch<Producto>(`/productos/${id}/costo`, { costo }),
+  registrarInventario: (items: LineaInventario[]) =>
+    api.post<Producto[]>("/productos/ingresos", { items }),
   subirImagen: (id: number, archivo: File) => {
     const datos = new FormData();
     datos.append("imagen", archivo);
     return api.upload<Producto>(`/productos/${id}/imagen`, datos);
   },
+  eliminarImagen: (id: number) => api.delete<Producto>(`/productos/${id}/imagen`),
 
   mermas: (mes: string) => api.get<Merma[]>(`/mermas${consulta({ mes })}`),
   crearMerma: (datos: DatosMerma) => api.post<Merma>("/mermas", datos),

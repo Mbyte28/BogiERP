@@ -8,10 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.tuempresa.sistema.common.RolesDePrueba;
 import com.tuempresa.sistema.common.security.AuthResourceTest;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.MediaType;
 import java.sql.Connection;
@@ -19,6 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 @QuarkusTest
@@ -28,6 +31,11 @@ class ClientesResourceTest {
 
     @Inject
     AgroalDataSource dataSource;
+
+    @AfterEach
+    void limpiarRoles() {
+        RolesDePrueba.limpiar(dataSource);
+    }
 
     @Test
     void configurarEdificioYnavegarPorNiveles() {
@@ -115,6 +123,168 @@ class ClientesResourceTest {
     }
 
     @Test
+    void actualizarEdificioConservaDepartamentosYCreaLosNuevos() {
+        String token = AuthResourceTest.iniciarSesion("admin", "admin123");
+        configurarSiHaceFalta(token);
+        JsonPath inicial = configuracion(token);
+        int torres = inicial.getInt("torres");
+        int pisos = inicial.getInt("pisosPorTorre");
+        int deptos = inicial.getInt("deptosPorPiso");
+        int total = inicial.getInt("totalDepartamentos");
+
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"torres": %d, "pisosPorTorre": %d, "deptosPorPiso": %d}
+                        """.formatted(torres + 1, pisos, deptos))
+                .put("/edificio/config")
+                .then()
+                .statusCode(200)
+                .body("torres", equalTo(torres + 1))
+                .body("totalDepartamentos", equalTo(total + pisos * deptos));
+
+        given()
+                .cookie(COOKIE, token)
+                .get("/edificio/torres/1/pisos/1/departamentos")
+                .then()
+                .statusCode(200)
+                .body("size()", equalTo(deptos))
+                .body("[0].etiqueta", equalTo("Torre 1 Departamento 101"));
+    }
+
+    @Test
+    void actualizarEdificioNoEliminaDepartamentosConDeudaPendiente() {
+        String token = AuthResourceTest.iniciarSesion("admin", "admin123");
+        Dimensiones actuales = conAlMenosDosDepartamentos(token);
+        long productoId = crearProducto(token, "Deuda config " + sufijo(), "5.00", "2.00", "10");
+        long departamentoId = ultimoDepartamento(token, actuales.deptos);
+        long fiadoId = crearFiado(token, departamentoId, productoId);
+
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"torres": %d, "pisosPorTorre": %d, "deptosPorPiso": %d}
+                        """.formatted(actuales.torres, actuales.pisos, actuales.deptos - 1))
+                .put("/edificio/config")
+                .then()
+                .statusCode(409)
+                .body("message", containsString("envíos activos"))
+                .body("message", containsString("Torre 1 Departamento " + (100 + actuales.deptos)));
+
+        pagar(token, fiadoId).then().statusCode(200);
+    }
+
+    @Test
+    void actualizarEdificioBorraFiadosPagadosDeLosDepartamentosQuitados() throws Exception {
+        String token = AuthResourceTest.iniciarSesion("admin", "admin123");
+        Dimensiones actuales = conAlMenosDosDepartamentos(token);
+        long productoId = crearProducto(token, "Fiado quitado " + sufijo(), "5.00", "2.00", "10");
+        long departamentoId = ultimoDepartamento(token, actuales.deptos);
+        long fiadoId = crearFiado(token, departamentoId, productoId);
+
+        pagar(token, fiadoId).then().statusCode(200);
+        assertEquals("FIADO", movimientoDe(productoId).get(0));
+
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"torres": %d, "pisosPorTorre": %d, "deptosPorPiso": %d}
+                        """.formatted(actuales.torres, actuales.pisos, actuales.deptos - 1))
+                .put("/edificio/config")
+                .then()
+                .statusCode(200)
+                .body("deptosPorPiso", equalTo(actuales.deptos - 1));
+
+        given()
+                .cookie(COOKIE, token)
+                .get("/edificio/torres/1/pisos/1/departamentos")
+                .then()
+                .statusCode(200)
+                .body("size()", equalTo(actuales.deptos - 1));
+
+        assertEquals(0, contar("select count(*) from fiado where id = ?", fiadoId));
+        assertEquals(
+                0,
+                contar("select count(*) from movimiento_stock where tipo = 'FIADO' and referencia_id = ?", fiadoId));
+    }
+
+    private record Dimensiones(int torres, int pisos, int deptos) {
+    }
+
+    private JsonPath configuracion(String token) {
+        return given()
+                .cookie(COOKIE, token)
+                .get("/edificio/config")
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath();
+    }
+
+    private Dimensiones conAlMenosDosDepartamentos(String token) {
+        configurarSiHaceFalta(token);
+        JsonPath config = configuracion(token);
+        int deptos = config.getInt("deptosPorPiso");
+        if (deptos >= 2) {
+            return new Dimensiones(config.getInt("torres"), config.getInt("pisosPorTorre"), deptos);
+        }
+        int torres = config.getInt("torres");
+        int pisos = config.getInt("pisosPorTorre");
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"torres": %d, "pisosPorTorre": %d, "deptosPorPiso": 2}
+                        """.formatted(torres, pisos))
+                .put("/edificio/config")
+                .then()
+                .statusCode(200);
+        return new Dimensiones(torres, pisos, 2);
+    }
+
+    private long ultimoDepartamento(String token, int deptos) {
+        return given()
+                .cookie(COOKIE, token)
+                .get("/edificio/torres/1/pisos/1/departamentos")
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath()
+                .getLong("[%d].id".formatted(deptos - 1));
+    }
+
+    private long crearFiado(String token, long departamentoId, long productoId) {
+        return given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"departamentoId": %d, "items": [{"productoId": %d, "cantidad": 1}]}
+                        """.formatted(departamentoId, productoId))
+                .post("/fiados")
+                .then()
+                .statusCode(201)
+                .extract()
+                .jsonPath()
+                .getLong("[0].id");
+    }
+
+    private long contar(String sql, long... parametros) throws Exception {
+        try (Connection conexion = dataSource.getConnection();
+                PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            for (int indice = 0; indice < parametros.length; indice++) {
+                consulta.setLong(indice + 1, parametros[indice]);
+            }
+            try (ResultSet resultados = consulta.executeQuery()) {
+                assertTrue(resultados.next());
+                return resultados.getLong(1);
+            }
+        }
+    }
+
+    @Test
     void registrarPagarYconsultarDeudas() throws Exception {
         String token = AuthResourceTest.iniciarSesion("admin", "admin123");
         configurarSiHaceFalta(token);
@@ -184,16 +354,15 @@ class ClientesResourceTest {
         assertEquals("-2.000", movimiento.get(1));
         assertEquals(String.valueOf(fiadoId), movimiento.get(2));
 
-        given()
-                .cookie(COOKIE, token)
-                .patch("/fiados/{id}/pagar", fiadoId)
-                .then()
+        pagar(token, fiadoId).then()
                 .statusCode(200)
                 .body("estado", equalTo("PAGADO"))
                 .body("pagadoEn", org.hamcrest.Matchers.notNullValue());
 
         given()
                 .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"metodoPago\":\"EFECTIVO\",\"efectivoRecibido\":100.00}")
                 .patch("/fiados/{id}/pagar", fiadoId)
                 .then()
                 .statusCode(409)
@@ -209,8 +378,7 @@ class ClientesResourceTest {
                 .statusCode(200)
                 .extract()
                 .jsonPath();
-        List<Long> pendientes = deudas.getList("departamentos.fiados.id", Long.class);
-        assertFalse(pendientes.contains(fiadoId));
+        assertTrue(deudas.getList("departamentos.fiados.id").toString().contains(String.valueOf(fiadoId)));
 
         given()
                 .cookie(COOKIE, token)
@@ -232,7 +400,7 @@ class ClientesResourceTest {
                 .post("/fiados")
                 .then()
                 .statusCode(404)
-                .body("message", containsString("Departamento no encontrado"));
+                .body("message", containsString("El departamento ya no existe"));
 
         given()
                 .cookie(COOKIE, token)
@@ -277,11 +445,31 @@ class ClientesResourceTest {
                 .cookie(COOKIE, tokenVenta)
                 .get("/edificio/config")
                 .then()
-                .statusCode(403)
-                .body("message", containsString("módulo"));
+                .statusCode(200);
         given()
                 .cookie(COOKIE, tokenVenta)
-                .get("/edificio/torres")
+                .get("/edificio/torres/1/pisos/1/departamentos")
+                .then()
+                .statusCode(200);
+
+        long productoVenta = crearProducto(tokenAdmin, "Envío venta " + marca, "5.00", "2.00", "10");
+        long departamentoVenta = primerDepartamento(tokenAdmin);
+        long envioVenta = given()
+                .cookie(COOKIE, tokenVenta)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"departamentoId": %d, "items": [{"productoId": %d, "cantidad": 1}]}
+                        """.formatted(departamentoVenta, productoVenta))
+                .post("/fiados")
+                .then()
+                .statusCode(201)
+                .extract()
+                .jsonPath()
+                .getLong("[0].id");
+
+        given()
+                .cookie(COOKIE, tokenVenta)
+                .get("/fiados/deudas")
                 .then()
                 .statusCode(403);
         given()
@@ -291,16 +479,150 @@ class ClientesResourceTest {
                 .statusCode(403);
         given()
                 .cookie(COOKIE, tokenVenta)
-                .get("/fiados/deudas")
+                .get("/departamentos/{id}/fiados", departamentoVenta)
                 .then()
                 .statusCode(403);
         given()
                 .cookie(COOKIE, tokenVenta)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body("{\"departamentoId\": 1, \"items\": []}")
-                .post("/fiados")
+                .body("{\"metodoPago\":\"EFECTIVO\",\"efectivoRecibido\":100.00}")
+                .patch("/fiados/{id}/pagar", envioVenta)
                 .then()
                 .statusCode(403);
+    }
+
+    @Test
+    void pagarEnvioGeneraVentaFinalizadaSinDescontarStockOtraVez() throws Exception {
+        String token = AuthResourceTest.iniciarSesion("admin", "admin123");
+        configurarSiHaceFalta(token);
+        String nombre = "Envío venta final " + sufijo();
+        long productoId = crearProducto(token, nombre, "5.00", "2.00", "10");
+        long departamentoId = primerDepartamento(token);
+        long fiadoId = crearFiado(token, departamentoId, productoId);
+        String stockAntes = stockDe(productoId);
+
+        pagar(token, fiadoId).then()
+                .statusCode(200)
+                .body("estado", equalTo("PAGADO"));
+        long cajaId = given()
+                .cookie(COOKIE, token)
+                .get("/caja/actual")
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath()
+                .getLong("caja.cajaId");
+
+        assertEquals(stockAntes, stockDe(productoId));
+        assertEquals(1, contar("select count(*) from movimiento_stock "
+                + "where producto_id = ? and tipo = 'FIADO'", productoId));
+        assertEquals(1, contar("select count(*) from venta_item vi join venta v on v.id = vi.venta_id "
+                + "where vi.producto_id = ? and v.fiado_id = ?", productoId, fiadoId));
+
+        given()
+                .cookie(COOKIE, token)
+                .get("/caja/{id}/ventas", cajaId)
+                .then()
+                .statusCode(200)
+                .body("size()", equalTo(1))
+                .body("[0].metodoPago", equalTo("EFECTIVO"))
+                .body("[0].total", equalTo(5.00f))
+                .body("[0].efectivoRecibido", equalTo(100.00f))
+                .body("[0].items[0].nombreProducto", equalTo(nombre));
+
+        assertEquals(1, contar("select count(*) from v_lineas_ingreso where producto_id = ? and origen = 'VENTA'", productoId));
+        assertEquals(0, contar("select count(*) from v_lineas_ingreso where producto_id = ? and origen = 'FIADO'", productoId));
+    }
+
+    @Test
+    void pagarEnvioConTransferenciaValidaElMedio() throws Exception {
+        String token = AuthResourceTest.iniciarSesion("admin", "admin123");
+        configurarSiHaceFalta(token);
+        long productoId = crearProducto(token, "Envío yape " + sufijo(), "5.00", "2.00", "10");
+        long fiadoId = crearFiado(token, primerDepartamento(token), productoId);
+        abrirCaja(token);
+
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"metodoPago\":\"TRANSFERENCIA\"}")
+                .patch("/fiados/{id}/pagar", fiadoId)
+                .then()
+                .statusCode(400)
+                .body("message", containsString("Yape o Plin"));
+
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"metodoPago\":\"TRANSFERENCIA\",\"medioTransferencia\":\"YAPE\"}")
+                .patch("/fiados/{id}/pagar", fiadoId)
+                .then()
+                .statusCode(200)
+                .body("estado", equalTo("PAGADO"));
+
+        assertEquals(1, contar("select count(*) from venta "
+                + "where fiado_id = ? and medio_transferencia = 'YAPE' and monto_transferencia = 5", fiadoId));
+    }
+
+    @Test
+    void pagarEnvioConAmbosDivideElCobroEntreEfectivoYTransferencia() throws Exception {
+        String token = AuthResourceTest.iniciarSesion("admin", "admin123");
+        configurarSiHaceFalta(token);
+        long productoId = crearProducto(token, "Envío ambos " + sufijo(), "5.00", "2.00", "10");
+        long fiadoId = crearFiado(token, primerDepartamento(token), productoId);
+        abrirCaja(token);
+
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"metodoPago\":\"AMBOS\",\"montoEfectivo\":2.00,\"medioTransferencia\":\"PLIN\"}")
+                .patch("/fiados/{id}/pagar", fiadoId)
+                .then()
+                .statusCode(200)
+                .body("estado", equalTo("PAGADO"));
+
+        assertEquals(1, contar("select count(*) from venta where fiado_id = ? "
+                + "and metodo_pago = 'AMBOS' and monto_efectivo = 2 and monto_transferencia = 3 "
+                + "and medio_transferencia = 'PLIN'", fiadoId));
+    }
+
+    @Test
+    void pagarEnvioRequiereCajaAbierta() throws Exception {
+        String token = AuthResourceTest.iniciarSesion("admin", "admin123");
+        configurarSiHaceFalta(token);
+        long productoId = crearProducto(token, "Envío sin caja " + sufijo(), "5.00", "2.00", "10");
+        long fiadoId = crearFiado(token, primerDepartamento(token), productoId);
+        given().cookie(COOKIE, token).post("/caja/cerrar");
+
+        given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"metodoPago\":\"EFECTIVO\",\"efectivoRecibido\":10.00}")
+                .patch("/fiados/{id}/pagar", fiadoId)
+                .then()
+                .statusCode(400)
+                .body("message", containsString("Abre la caja"));
+    }
+
+    private long abrirCaja(String token) {
+        given().cookie(COOKIE, token).post("/caja/cerrar");
+        return given()
+                .cookie(COOKIE, token)
+                .post("/caja/abrir")
+                .then()
+                .statusCode(201)
+                .extract()
+                .jsonPath()
+                .getLong("cajaId");
+    }
+
+    private Response pagar(String token, long fiadoId) {
+        abrirCaja(token);
+        return given()
+                .cookie(COOKIE, token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"metodoPago\":\"EFECTIVO\",\"efectivoRecibido\":100.00}")
+                .patch("/fiados/{id}/pagar", fiadoId);
     }
 
     private boolean edificioConfigurado(String token) {

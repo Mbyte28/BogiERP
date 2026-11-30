@@ -1,17 +1,16 @@
-import { Store } from "lucide-react";
+interface BrandProps {
+  compact?: boolean;
+}
 
-export function Brand() {
+export function Brand({ compact = false }: BrandProps) {
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary-500 text-white shadow-[0_6px_18px_rgba(172,89,219,0.35)]">
-        <Store size={22} strokeWidth={1.8} aria-hidden="true" />
-      </div>
-      <div className="min-w-0">
+    <div className={compact ? "flex justify-center" : "flex items-center gap-3"}>
+      <img src="/favicon.png" alt="" className="size-11 shrink-0 object-contain" />
+      {!compact && <div className="min-w-0">
         <p className="truncate text-sm font-bold leading-tight text-ink">
-          Tienda Condominio
+          BogiCondominios
         </p>
-        <p className="truncate text-[11px] text-ink-soft">Inventario · Ventas · Fiados</p>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -223,9 +223,9 @@ requieren autenticación y el módulo `INVENTARIO`.
 | `PUT/DELETE` | `/api/categorias/{id}` | Renombrar y eliminar categoría |
 | `GET` | `/api/productos?page=&size=&q=&categoriaId=` | Productos paginados y filtrados |
 | `POST/PUT` | `/api/productos` y `/api/productos/{id}` | Crear y editar producto |
-| `PATCH` | `/api/productos/{id}/stock` | Ajustar stock (genera `movimiento_stock`) |
-| `PATCH` | `/api/productos/{id}/costo` | Cambiar costo; `null` lo deja sin costo |
-| `POST` | `/api/productos/{id}/imagen` | Subir imagen (multipart, JPG/PNG/WebP ≤ 5 MB) |
+| `POST` | `/api/productos/ingresos` | Registrar uno o varios ingresos de stock; el costo es opcional |
+| `POST` | `/api/productos/{id}/imagen` | Subir imagen (multipart, JPG/PNG/WebP ≤ 5 MB; solo si no hay imagen vigente) |
+| `DELETE` | `/api/productos/{id}/imagen` | Eliminar la imagen actual del producto |
 | `GET` | `/api/uploads/{nombre}` | Descargar imagen en desarrollo (en producción la sirve Nginx) |
 | `GET/POST` | `/api/mermas?mes=2026-11` | Listar mermas del mes y registrar una |
 
@@ -233,17 +233,29 @@ Reglas que aplica la base de datos y el backend:
 
 - Los productos por **unidad** solo admiten stock entero; los de **kilo**
   aceptan hasta tres decimales. El stock nunca baja de cero.
-- Todo cambio de stock se registra en `movimiento_stock` (`INGRESO`, `AJUSTE`
-  o `MERMA`), incluido el stock inicial.
-- Cada cambio de costo se guarda en `producto_costo_historial`.
+- Todo cambio de stock se registra en `movimiento_stock` (`INGRESO`, `VENTA`,
+  `FIADO` o `MERMA`), incluido el stock inicial. El alta manual solo suma;
+  las bajas ocurren con mermas, ventas y envíos.
+- El costo solo se cambia al registrar inventario: si la línea trae `costo`,
+  se guarda como costo unitario vigente; si se omite, el costo actual se
+  conserva. Cada cambio se guarda en `producto_costo_historial`.
 - Las mermas descuentan stock y congelan el costo del momento en
   `fn_merma_snapshot`, para no alterar el historial.
 - Las imágenes se guardan con un nombre único y se redimensionan a un máximo
-  de 800 px (JPG/PNG); WebP se guarda sin redimensionar.
+  de 800 px (JPG/PNG); WebP se guarda sin redimensionar. Para cambiar una
+  imagen hay que eliminar la actual primero: el botón de imagen del producto
+  abre un modal con la imagen vigente y la opción de quitarla.
 
 La interfaz ofrece filtros por búsqueda y categoría, tabla en escritorio y
-tarjetas en móvil, acciones rápidas de stock/costo/imagen/merma, alertas de
-productos sin costo o por vencer y panel mensual de mermas.
+tarjetas en móvil, acciones de imagen/merma, alertas de productos sin costo o
+por vencer y panel mensual de mermas. El botón **Registrar inventario** abre el
+catálogo de Ventas (búsqueda, categorías y paginación) para armar un registro
+con varios productos: cada línea tiene su cantidad y un costo opcional, y se
+puede quitar una línea con la **x** antes de confirmar. Todo el registro se
+envía en una sola operación; las cantidades se suman al stock vigente y el
+costo indicado pasa a ser el vigente del producto. No existen controles
+manuales para descontar stock ni para cambiar el costo fuera de este modal:
+las bajas se registran con mermas, ventas o envíos.
 
 ---
 
@@ -254,7 +266,7 @@ Todos los endpoints requieren autenticación y su módulo (`VENTA` o `CAJA`).
 
 | Método | Endpoint | Descripción |
 |---|---|---|
-| `GET` | `/api/catalogo?page=&size=25&q=&categoriaId=` | Catálogo paginado, más vendidos primero |
+| `GET` | `/api/catalogo?page=&size=25&q=&categoriaId=` | Catálogo paginado por cantidad vendida (uni/kg); lo usan Ventas e Inventario |
 | `POST` | `/api/ventas` | Registrar venta, descontar stock y guardar movimientos |
 | `GET` | `/api/caja/actual` | Estado de la caja (`{ abierta, caja }`) |
 | `POST` | `/api/caja/abrir` y `/api/caja/cerrar` | Abrir o cerrar la caja actual |
@@ -276,8 +288,11 @@ Reglas de pago:
 - **Ambos:** el efectivo debe ser mayor que cero y menor que el total; el resto
   se registra como transferencia con Yape o Plin, sin vuelto.
 
-El catálogo ordena primero los productos más vendidos (según `venta_item`), con
-búsqueda global y filtro por categoría paginados de 25 en 25. En la interfaz, el
+El catálogo y el dashboard comparten la misma métrica: `SUM(cantidad)` de
+`v_lineas_ingreso` por producto, en su unidad natural (`uni` o `kg`). El top de 5
+y el fondo de 5 se calculan sobre todos los productos activos, sin rankings
+separados por unidad. Los envíos pagados cuentan una sola vez por línea.
+Búsqueda global y filtro por categoría paginados de 25 en 25. En la interfaz, el
 ticket calcula total y vuelto en tiempo real; en móvil se abre como bottom sheet
 con una barra inferior fija, y el pago con transferencia pasa por el modal
 Yape/Plin antes de la confirmación de "Venta registrada". La pantalla de caja
@@ -359,8 +374,10 @@ costo registrado. Los meses y días se agrupan en `America/Lima`.
 
 La interfaz muestra KPIs con sparkline, un área de ventas y ganancia neta,
 barras redondeadas por mes con el mes activo resaltado, una dona de los productos
-más vendidos, el detalle diario del mes y tarjetas de más/menos vendidos con
-miniaturas. El selector permite cambiar entre 6 meses, 12 meses y un año
+más vendidos, el detalle diario del mes y tarjetas con los 5 más y los 5 menos
+vendidos, con miniaturas. El ranking se recalcula con el periodo elegido: si se
+eligen 6/12 meses o un año, abarca todo ese lapso; si se toca un mes específico,
+se limita a ese mes. El selector permite cambiar entre 6 meses, 12 meses y un año
 completo, y elegir cualquier mes de la serie tocando una barra o el selector.
 
 ---

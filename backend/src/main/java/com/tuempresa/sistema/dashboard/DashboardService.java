@@ -2,6 +2,8 @@ package com.tuempresa.sistema.dashboard;
 
 import com.tuempresa.sistema.common.error.Errores;
 import com.tuempresa.sistema.dashboard.dto.MesDashboardResponse;
+import com.tuempresa.sistema.dashboard.dto.PeriodoDashboardResponse;
+import com.tuempresa.sistema.dashboard.dto.ProductoMermaResponse;
 import com.tuempresa.sistema.dashboard.dto.ProductoDestacadoResponse;
 import com.tuempresa.sistema.dashboard.dto.PuntoDiarioResponse;
 import com.tuempresa.sistema.dashboard.dto.ResumenDashboardResponse;
@@ -31,12 +33,13 @@ public class DashboardService {
 
     private static final ZoneId ZONA = ZoneId.of("America/Lima");
     private static final DateTimeFormatter FORMATO_MES = DateTimeFormatter.ofPattern("yyyy-MM");
+    private static final int LIMITE_TOP = 5;
 
     @Inject
     DashboardRepository datos;
 
     @Transactional
-    public List<VentaMensualResponse> ventasMensuales(Integer meses, Integer anio) {
+    public List<VentaMensualResponse> ventasMensuales(Integer meses, Integer anio, String finTexto) {
         YearMonth fin;
         int cantidad;
         if (anio != null) {
@@ -53,7 +56,9 @@ public class DashboardService {
             if (cantidad < 1 || cantidad > 12) {
                 throw Errores.badRequest("La cantidad de meses debe estar entre 1 y 12");
             }
-            fin = YearMonth.now(ZONA);
+            fin = finTexto == null || finTexto.isBlank()
+                    ? YearMonth.now(ZONA)
+                    : mes(finTexto, "fin");
         }
 
         YearMonth inicio = fin.minusMonths(cantidad - 1L);
@@ -72,6 +77,13 @@ public class DashboardService {
     }
 
     @Transactional
+    public PeriodoDashboardResponse periodo() {
+        LocalDate ultimoCierre = datos.ultimoMesCerrado();
+        LocalDate referencia = ultimoCierre == null ? LocalDate.now(ZONA) : ultimoCierre;
+        return new PeriodoDashboardResponse(YearMonth.from(referencia).toString());
+    }
+
+    @Transactional
     public ResumenDashboardResponse resumen(String desde, String hasta) {
         return construirResumen(rango(desde, hasta));
     }
@@ -85,7 +97,21 @@ public class DashboardService {
             throw Errores.badRequest("El orden debe ser desc o asc");
         }
         Rango periodo = rango(desde, hasta);
-        return aProductos(datos.topProductos(periodo.inicio(), periodo.fin(), "desc".equals(filtro), 10));
+        return aProductos(datos.topProductos(periodo.inicio(), periodo.fin(), "desc".equals(filtro), LIMITE_TOP));
+    }
+
+    @Transactional
+    public List<ProductoMermaResponse> topMermas(String desde, String hasta) {
+        Rango periodo = rango(desde, hasta);
+        return datos.topMermas(periodo.inicio(), periodo.fin(), LIMITE_TOP).stream()
+                .map(fila -> new ProductoMermaResponse(
+                        ((Number) fila[0]).longValue(),
+                        String.valueOf(fila[1]),
+                        fila[2] == null ? null : String.valueOf(fila[2]),
+                        fila[3] == null ? null : String.valueOf(fila[3]),
+                        decimal(fila[4]),
+                        decimal(fila[5])))
+                .toList();
     }
 
     @Transactional
@@ -105,7 +131,7 @@ public class DashboardService {
                 mes.toString(),
                 construirResumen(periodo),
                 construirPorDia(periodo),
-                aProductos(datos.topProductos(periodo.inicio(), periodo.fin(), true, 5)));
+                aProductos(datos.topProductos(periodo.inicio(), periodo.fin(), true, LIMITE_TOP)));
     }
 
     private ResumenDashboardResponse construirResumen(Rango periodo) {
@@ -116,11 +142,12 @@ public class DashboardService {
         BigDecimal kilos = decimal(fila[3]);
         long sinCosto = entero(fila[4]);
         long lineas = entero(fila[5]);
+        long ventasCantidad = datos.cantidadVentas(periodo.inicio(), periodo.fin());
         BigDecimal merma = datos.merma(periodo.inicio(), periodo.fin());
         BigDecimal neta = ganancia.subtract(merma).setScale(2, RoundingMode.HALF_UP);
 
         return new ResumenDashboardResponse(ventas, ganancia, merma, neta,
-                unidades, kilos, sinCosto, lineas, periodo.desde(), periodo.hasta());
+                unidades, kilos, sinCosto, lineas, ventasCantidad, periodo.desde(), periodo.hasta());
     }
 
     private List<PuntoDiarioResponse> construirPorDia(Rango periodo) {
@@ -204,6 +231,14 @@ public class DashboardService {
             return LocalDate.parse(valor.trim(), DateTimeFormatter.ISO_LOCAL_DATE);
         } catch (DateTimeException error) {
             throw Errores.badRequest("La fecha " + nombre + " no es válida. Usa el formato AAAA-MM-DD");
+        }
+    }
+
+    private YearMonth mes(String valor, String nombre) {
+        try {
+            return YearMonth.parse(valor.trim(), FORMATO_MES);
+        } catch (DateTimeException error) {
+            throw Errores.badRequest("El mes " + nombre + " no es válido. Usa el formato AAAA-MM");
         }
     }
 

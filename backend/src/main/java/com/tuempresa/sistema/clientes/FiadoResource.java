@@ -3,12 +3,14 @@ package com.tuempresa.sistema.clientes;
 import com.tuempresa.sistema.clientes.dto.CrearFiadoRequest;
 import com.tuempresa.sistema.clientes.dto.DeudaGrupoResponse;
 import com.tuempresa.sistema.clientes.dto.FiadoResponse;
+import com.tuempresa.sistema.clientes.dto.PagarFiadoRequest;
 import com.tuempresa.sistema.clientes.dto.ProductoFiadoResponse;
 import com.tuempresa.sistema.common.security.Modulo;
 import com.tuempresa.sistema.common.security.RequiereModulo;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
@@ -24,7 +26,7 @@ import java.util.List;
 
 @Path("/fiados")
 @Authenticated
-@RequiereModulo(Modulo.CLIENTES)
+@RequiereModulo({Modulo.CLIENTES})
 @Produces(MediaType.APPLICATION_JSON)
 public class FiadoResource {
 
@@ -42,12 +44,14 @@ public class FiadoResource {
     public List<DeudaGrupoResponse> deudas(
             @QueryParam("nivel") @DefaultValue("edificio") String nivel,
             @QueryParam("torre") Integer torre,
-            @QueryParam("piso") Integer piso) {
-        return servicio.deudas(nivel, torre, piso);
+            @QueryParam("piso") Integer piso,
+            @QueryParam("periodo") @DefaultValue("mes") String periodo) {
+        return servicio.deudas(nivel, torre, piso, periodo);
     }
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
+    @RequiereModulo({Modulo.VENTA, Modulo.CLIENTES})
     public Response crear(@Valid CrearFiadoRequest solicitud) {
         return Response.status(Response.Status.CREATED)
                 .entity(servicio.registrar(solicitud))
@@ -56,7 +60,8 @@ public class FiadoResource {
 
     @PATCH
     @Path("/{id}/pagar")
-    public FiadoResponse pagar(@PathParam("id") Long id) {
-        return servicio.pagar(id);
+    @Consumes(MediaType.APPLICATION_JSON)
+    public FiadoResponse pagar(@PathParam("id") Long id, @Valid @NotNull PagarFiadoRequest solicitud) {
+        return servicio.pagar(id, solicitud);
     }
 }

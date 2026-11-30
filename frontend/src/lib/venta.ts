@@ -4,6 +4,24 @@ import type { TipoVenta } from "@/lib/inventario";
 export type MetodoPago = "EFECTIVO" | "TRANSFERENCIA" | "AMBOS";
 export type MedioTransferencia = "YAPE" | "PLIN";
 
+export const METODOS_PAGO: { clave: MetodoPago; nombre: string }[] = [
+  { clave: "EFECTIVO", nombre: "Efectivo" },
+  { clave: "TRANSFERENCIA", nombre: "Transferencia" },
+  { clave: "AMBOS", nombre: "Ambos" },
+];
+
+export function pagoValido(
+  metodo: MetodoPago,
+  total: number,
+  recibido: number,
+  efectivo: number,
+): boolean {
+  if (total <= 0) return false;
+  if (metodo === "EFECTIVO") return Number.isFinite(recibido) && recibido >= total;
+  if (metodo === "AMBOS") return efectivo > 0 && efectivo < total;
+  return true;
+}
+
 export interface ItemCatalogo {
   id: number;
   nombre: string;
@@ -15,6 +33,7 @@ export interface ItemCatalogo {
   stock: string;
   sinCosto: boolean;
   diasVencimiento: number | null;
+  cantidadVendida: string | number;
   masVendido: boolean;
   fechaVencimiento: string | null;
 }
@@ -95,6 +114,11 @@ export function vuelto(total: number, recibido: number): number {
 export function transferencia(total: number, efectivo: number): number {
   if (!Number.isFinite(efectivo) || efectivo <= 0 || efectivo >= total) return 0;
   return redondear(total - efectivo);
+}
+
+export function efectivoDesdeTransferencia(total: number, monto: number): number {
+  if (!Number.isFinite(monto) || monto <= 0 || monto >= total) return 0;
+  return redondear(total - monto);
 }
 
 function consulta(parametros: FiltrosCatalogo): string {

@@ -181,7 +181,7 @@ describe("HistorialPage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Ver caja/ }));
 
-    expect(await screen.findByRole("button", { name: /Volver al historial/ })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(await screen.findByText("Pollo fresco")).toBeInTheDocument();
     expect(screen.getByText("Detalle de la caja")).toBeInTheDocument();
     expect(screen.getByText("Total en caja")).toBeInTheDocument();
@@ -192,7 +192,7 @@ describe("HistorialPage", () => {
     expect(screen.getByText("Yape")).toBeInTheDocument();
     expect(screen.getAllByText(/18\.00/).length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: /Volver al historial/ }));
+    fireEvent.click(document.querySelector(".sheet-overlay") as HTMLElement);
 
     expect(await screen.findByRole("button", { name: /Ver caja/ })).toBeInTheDocument();
   });

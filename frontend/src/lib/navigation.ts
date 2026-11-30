@@ -2,9 +2,9 @@ import {
   History,
   LayoutDashboard,
   Package,
+  ShoppingBasket,
   ShoppingCart,
   UserCog,
-  Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -42,10 +42,10 @@ export const MODULOS: readonly Modulo[] = [
   },
   {
     key: "VENTA",
-    nombre: "Registrar venta",
+    nombre: "Ventas",
     nombreCorto: "Venta",
     ruta: "/venta",
-    descripcion: "Catálogo de productos, ticket y cobro en efectivo o transferencia",
+    descripcion: "Catalogo de productos, ticket y cobros",
     icono: ShoppingCart,
   },
   {
@@ -58,11 +58,11 @@ export const MODULOS: readonly Modulo[] = [
   },
   {
     key: "CLIENTES",
-    nombre: "Clientes",
-    nombreCorto: "Clientes",
-    ruta: "/clientes",
-    descripcion: "Torres, pisos, departamentos y fiados pendientes",
-    icono: Users,
+    nombre: "Envíos",
+    nombreCorto: "Envíos",
+    ruta: "/envios",
+    descripcion: "Torres, pisos, departamentos y envíos activos o pagados",
+    icono: ShoppingBasket,
   },
   {
     key: "CAJA",

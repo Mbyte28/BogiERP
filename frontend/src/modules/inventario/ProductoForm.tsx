@@ -1,7 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { Select } from "@/components/ui/select";
 import {
+  costoPorKilo,
   inventarioApi,
   type Categoria,
   type DatosProducto,
@@ -29,7 +32,7 @@ export function ProductoForm({
   );
   const [tipoVenta, setTipoVenta] = useState<TipoVenta>(producto?.tipoVenta ?? "UNIDAD");
   const [precioVenta, setPrecioVenta] = useState(producto?.precioVenta ?? "");
-  const [costoActual, setCostoActual] = useState(producto?.costoActual ?? "");
+  const [costoActual, setCostoActual] = useState("");
   const [stock, setStock] = useState(producto?.stock ?? "0");
   const [fechaVencimiento, setFechaVencimiento] = useState(producto?.fechaVencimiento ?? "");
   const [mensaje, setMensaje] = useState<string | null>(null);
@@ -52,15 +55,36 @@ export function ProductoForm({
   async function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     setMensaje(null);
-    await guardar.mutateAsync({
+
+    const datos: DatosProducto = {
       nombre: nombre.trim(),
       categoriaId: categoriaId ? Number(categoriaId) : null,
       tipoVenta,
       precioVenta: Number(precioVenta),
-      costoActual: costoActual === "" ? null : Number(costoActual),
-      stock: stock === "" ? 0 : Number(stock),
       fechaVencimiento: fechaVencimiento || null,
-    });
+    };
+
+    if (!producto) {
+      const stockNumerico = stock === "" ? 0 : Number(stock);
+      if (tipoVenta === "UNIDAD" && !Number.isInteger(stockNumerico)) {
+        setMensaje("El stock de un producto por unidad debe ser un número entero.");
+        return;
+      }
+      datos.stock = stockNumerico;
+      let costoGuardado: number | null = null;
+      const costo = costoActual === "" ? null : Number(costoActual);
+      if (costo !== null) {
+        try {
+          costoGuardado = tipoVenta === "KILO" ? costoPorKilo(costo, stockNumerico) : costo;
+        } catch (error) {
+          setMensaje(error instanceof Error ? error.message : "No se pudo registrar el costo");
+          return;
+        }
+      }
+      datos.costoActual = costoGuardado;
+    }
+
+    await guardar.mutateAsync(datos);
   }
 
   return (
@@ -69,8 +93,9 @@ export function ProductoForm({
         <h2 className="text-xl font-bold tracking-tight text-ink">
           {producto ? "Editar producto" : "Nuevo producto"}
         </h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          Los precios están en soles. El costo es opcional y se puede registrar después.
+           <p className="mt-1 text-sm text-ink-soft">
+           Los precios están en soles. El costo es opcional; se puede cambiar al registrar
+          inventario.
         </p>
       </div>
 
@@ -89,31 +114,31 @@ export function ProductoForm({
         </Campo>
 
         <Campo id="producto-categoria" label="Categoría">
-          <select
+          <Select
             id="producto-categoria"
             value={categoriaId}
-            onChange={(evento) => setCategoriaId(evento.target.value)}
-            className={ESTILO_CAMPO}
-          >
-            <option value="">Sin categoría</option>
-            {categorias.map((categoria) => (
-              <option key={categoria.id} value={categoria.id}>
-                {categoria.nombre}
-              </option>
-            ))}
-          </select>
+            onChange={setCategoriaId}
+            placeholder="Selecciona una categoría"
+            opciones={[
+              { valor: "", etiqueta: "Sin categoría" },
+              ...categorias.map((categoria) => ({
+                valor: String(categoria.id),
+                etiqueta: categoria.nombre,
+              })),
+            ]}
+          />
         </Campo>
 
         <Campo id="producto-tipo" label="Tipo de venta">
-          <select
+          <Select
             id="producto-tipo"
             value={tipoVenta}
-            onChange={(evento) => setTipoVenta(evento.target.value as TipoVenta)}
-            className={ESTILO_CAMPO}
-          >
-            <option value="UNIDAD">Unidad</option>
-            <option value="KILO">Kilo</option>
-          </select>
+            onChange={(valor) => setTipoVenta(valor as TipoVenta)}
+            opciones={[
+              { valor: "UNIDAD", etiqueta: "Unidad" },
+              { valor: "KILO", etiqueta: "Kilo" },
+            ]}
+          />
         </Campo>
 
         <Campo id="producto-precio" label="Precio de venta">
@@ -131,19 +156,30 @@ export function ProductoForm({
           />
         </Campo>
 
-        <Campo id="producto-costo" label="Costo actual (opcional)">
-          <input
+        {!producto && (
+          <Campo
             id="producto-costo"
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            value={costoActual}
-            onChange={(evento) => setCostoActual(evento.target.value)}
-            className={ESTILO_CAMPO}
-            placeholder="Sin costo"
-          />
-        </Campo>
+            label={tipoVenta === "KILO" ? "Costo total del stock (opcional)" : "Costo actual (opcional)"}
+          >
+            <input
+              id="producto-costo"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={costoActual}
+              onChange={(evento) => setCostoActual(evento.target.value)}
+              className={ESTILO_CAMPO}
+              placeholder="Sin costo"
+            />
+            {tipoVenta === "KILO" && (
+              <p className="mt-1 text-xs text-ink-soft">
+                Se divide entre los kilos de stock. Ejemplo: 10 kg que costaron S/ 10.00 → S/ 1.00
+                por kilo.
+              </p>
+            )}
+          </Campo>
+        )}
 
         <Campo id="producto-stock" label={tipoVenta === "KILO" ? "Stock (kilos)" : "Stock (unidades)"}>
           <input
@@ -154,21 +190,32 @@ export function ProductoForm({
             step={tipoVenta === "KILO" ? "0.001" : "1"}
             inputMode="decimal"
             value={stock}
-            onChange={(evento) => setStock(evento.target.value)}
-            className={ESTILO_CAMPO}
+            disabled={Boolean(producto)}
+            onChange={(evento) => {
+              if (tipoVenta === "UNIDAD" && /[.,]/.test(evento.target.value)) return;
+              setStock(evento.target.value);
+            }}
+            className={`${ESTILO_CAMPO} disabled:cursor-not-allowed disabled:opacity-60`}
             placeholder="0"
           />
+          {producto && (
+            <p className="mt-1 text-xs text-ink-soft">
+              Para cambiar el stock o el costo, usa Registrar inventario.
+            </p>
+          )}
         </Campo>
 
-        <Campo id="producto-vence" label="Fecha de vencimiento (opcional)">
-          <input
-            id="producto-vence"
-            type="date"
-            value={fechaVencimiento}
-            onChange={(evento) => setFechaVencimiento(evento.target.value)}
-            className={ESTILO_CAMPO}
-          />
-        </Campo>
+         <Campo id="producto-vence" label="Fecha de vencimiento (opcional)">
+            <DatePicker
+              id="producto-vence"
+              aria-label="Fecha de vencimiento"
+              value={fechaVencimiento}
+              onChange={setFechaVencimiento}
+            />
+            <p className="mt-1 text-xs text-ink-soft">
+              Al llegar a la fecha de vencimiento se contara como merma
+            </p>
+          </Campo>
       </div>
 
       {mensaje && (

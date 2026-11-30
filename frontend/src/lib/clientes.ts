@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import type { TipoVenta } from "@/lib/inventario";
+import type { MedioTransferencia, MetodoPago } from "@/lib/venta";
 
 export interface ConfigEdificio {
   configurado: boolean;
@@ -88,7 +89,18 @@ export interface SolicitudFiado {
   items: ItemFiado[];
 }
 
+export interface SolicitudPagoEnvio {
+  metodoPago: MetodoPago;
+  efectivoRecibido?: number | null;
+  montoEfectivo?: number | null;
+  medioTransferencia?: MedioTransferencia | null;
+}
+
 export type NivelDeuda = "edificio" | "torre" | "piso";
+
+/** Los envíos usan internamente la misma entidad y endpoint de fiados. */
+export type Envio = Fiado;
+export type SolicitudEnvio = SolicitudFiado;
 
 function consulta(parametros: Record<string, number | string | undefined>): string {
   const pares = Object.entries(parametros)
@@ -101,6 +113,8 @@ export const clientesApi = {
   configuracion: () => api.get<ConfigEdificio>("/edificio/config"),
   configurar: (datos: DatosConfigEdificio) =>
     api.post<ConfigEdificio>("/edificio/config", datos),
+  reconfigurar: (datos: DatosConfigEdificio) =>
+    api.put<ConfigEdificio>("/edificio/config", datos),
 
   torres: () => api.get<Torre[]>("/edificio/torres"),
   pisos: (torre: number) => api.get<Piso[]>(`/edificio/torres/${torre}/pisos`),
@@ -110,8 +124,9 @@ export const clientesApi = {
   fiados: (departamentoId: number) =>
     api.get<Fiado[]>(`/departamentos/${departamentoId}/fiados`),
   productos: () => api.get<ProductoFiado[]>("/fiados/productos"),
-  deudas: (nivel: NivelDeuda, torre?: number, piso?: number) =>
-    api.get<DeudaGrupo[]>(`/fiados/deudas${consulta({ nivel, torre, piso })}`),
-  registrar: (datos: SolicitudFiado) => api.post<Fiado[]>("/fiados", datos),
-  pagar: (id: number) => api.patch<Fiado>(`/fiados/${id}/pagar`),
+  deudas: (nivel: NivelDeuda, torre?: number, piso?: number, periodo = "mes") =>
+    api.get<DeudaGrupo[]>(`/fiados/deudas${consulta({ nivel, torre, piso, periodo })}`),
+  registrarEnvio: (datos: SolicitudEnvio) => api.post<Envio[]>("/fiados", datos),
+  pagar: (id: number, datos: SolicitudPagoEnvio) =>
+    api.patch<Envio>(`/fiados/${id}/pagar`, datos),
 };

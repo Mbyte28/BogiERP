@@ -3,18 +3,17 @@ package com.tuempresa.sistema.inventario;
 import com.tuempresa.sistema.common.error.Errores;
 import com.tuempresa.sistema.common.security.Modulo;
 import com.tuempresa.sistema.common.security.RequiereModulo;
-import com.tuempresa.sistema.inventario.dto.AjustarStockRequest;
-import com.tuempresa.sistema.inventario.dto.ActualizarCostoRequest;
 import com.tuempresa.sistema.inventario.dto.ProductoPageResponse;
 import com.tuempresa.sistema.inventario.dto.ProductoRequest;
 import com.tuempresa.sistema.inventario.dto.ProductoResponse;
+import com.tuempresa.sistema.inventario.dto.RegistrarInventarioRequest;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -23,12 +22,13 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.util.List;
 import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 @Path("/productos")
 @Authenticated
-@RequiereModulo(Modulo.INVENTARIO)
+@RequiereModulo({Modulo.INVENTARIO})
 @Produces(MediaType.APPLICATION_JSON)
 public class ProductoResource {
 
@@ -64,18 +64,11 @@ public class ProductoResource {
         return servicio.actualizarProducto(id, solicitud);
     }
 
-    @PATCH
-    @Path("/{id}/stock")
+    @POST
+    @Path("/ingresos")
     @Consumes(MediaType.APPLICATION_JSON)
-    public ProductoResponse ajustarStock(@PathParam("id") Long id, @Valid AjustarStockRequest solicitud) {
-        return servicio.ajustarStock(id, solicitud);
-    }
-
-    @PATCH
-    @Path("/{id}/costo")
-    @Consumes(MediaType.APPLICATION_JSON)
-    public ProductoResponse actualizarCosto(@PathParam("id") Long id, @Valid ActualizarCostoRequest solicitud) {
-        return servicio.actualizarCosto(id, solicitud);
+    public List<ProductoResponse> registrarInventario(@Valid RegistrarInventarioRequest solicitud) {
+        return servicio.registrarInventario(solicitud);
     }
 
     @POST
@@ -85,5 +78,11 @@ public class ProductoResource {
             @PathParam("id") Long id,
             @RestForm("imagen") FileUpload imagen) {
         return servicio.guardarImagen(id, imagen);
+    }
+
+    @DELETE
+    @Path("/{id}/imagen")
+    public ProductoResponse eliminarImagen(@PathParam("id") Long id) {
+        return servicio.eliminarImagen(id);
     }
 }

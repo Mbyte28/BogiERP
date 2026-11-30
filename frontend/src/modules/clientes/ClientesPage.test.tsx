@@ -6,15 +6,9 @@ import type {
   DeudaGrupo,
   Departamento,
   Fiado,
-  ProductoFiado,
-  SolicitudFiado,
   Torre,
 } from "@/lib/clientes";
 import ClientesPage from "./ClientesPage";
-
-const productos: ProductoFiado[] = [
-  { id: 10, nombre: "Pan", tipoVenta: "UNIDAD", precioVenta: "5.00", stock: "20" },
-];
 
 function fiadoInicial(): Fiado {
   return {
@@ -32,13 +26,18 @@ function fiadoInicial(): Fiado {
   };
 }
 
-function configuracion(configurado: boolean): ConfigEdificio {
+type Dimensiones = { torres: number; pisosPorTorre: number; deptosPorPiso: number };
+
+function configuracion(configurado: boolean, dimensiones?: Dimensiones): ConfigEdificio {
+  const torres = configurado ? (dimensiones?.torres ?? 1) : null;
+  const pisos = configurado ? (dimensiones?.pisosPorTorre ?? 1) : null;
+  const deptos = configurado ? (dimensiones?.deptosPorPiso ?? 2) : null;
   return {
     configurado,
-    torres: configurado ? 1 : null,
-    pisosPorTorre: configurado ? 1 : null,
-    deptosPorPiso: configurado ? 2 : null,
-    totalDepartamentos: configurado ? 2 : 0,
+    torres,
+    pisosPorTorre: pisos,
+    deptosPorPiso: deptos,
+    totalDepartamentos: configurado ? (torres ?? 0) * (pisos ?? 0) * (deptos ?? 0) : 0,
   };
 }
 
@@ -94,8 +93,22 @@ function simularApi({
   configurado = true,
   conFiado = true,
   fallar = false,
-}: { configurado?: boolean; conFiado?: boolean; fallar?: boolean } = {}) {
-  const estado = { configurado, fiados: conFiado ? [fiadoInicial()] : [] as Fiado[] };
+  bloquearEdicion = false,
+  torresIniciales = 1,
+  pagoEliminado = false,
+}: {
+  configurado?: boolean;
+  conFiado?: boolean;
+  fallar?: boolean;
+  bloquearEdicion?: boolean;
+  torresIniciales?: number;
+  pagoEliminado?: boolean;
+} = {}) {
+  const estado = {
+    configurado,
+    fiados: conFiado ? [fiadoInicial()] : [] as Fiado[],
+    dimensiones: { torres: torresIniciales, pisosPorTorre: 1, deptosPorPiso: 2 },
+  };
   const peticiones = vi.fn<(url: string, init?: RequestInit) => void>();
 
   vi.stubGlobal(
@@ -107,12 +120,27 @@ function simularApi({
 
       if (fallar) return respuesta({ message: "No se pudo cargar el edificio." }, 500);
 
+      if (url.includes("/caja/actual")) {
+        return respuesta({ abierta: true, caja: { cajaId: 1 } });
+      }
+
       if (url.includes("/edificio/config")) {
         if (metodo === "POST") {
           estado.configurado = true;
-          return respuesta(configuracion(true), 201);
+          estado.dimensiones = JSON.parse(String(init?.body)) as Dimensiones;
+          return respuesta(configuracion(true, estado.dimensiones), 201);
         }
-        return respuesta(configuracion(estado.configurado));
+        if (metodo === "PUT") {
+          if (bloquearEdicion) {
+            return respuesta(
+              { message: "No se puede eliminar: hay envíos activos en Torre 2 Departamento 101" },
+              409,
+            );
+          }
+          estado.dimensiones = JSON.parse(String(init?.body)) as Dimensiones;
+          return respuesta(configuracion(true, estado.dimensiones));
+        }
+        return respuesta(configuracion(estado.configurado, estado.dimensiones));
       }
       if (url.includes("/edificio/torres/1/pisos/1/departamentos")) {
         return respuesta(departamentos(estado.fiados));
@@ -129,13 +157,18 @@ function simularApi({
       }
       if (url.includes("/edificio/torres")) return respuesta(torres(estado.fiados));
 
-      if (url.includes("/fiados/productos")) return respuesta(productos);
       if (url.includes("/fiados/deudas")) {
         const nivel = new URL(url, "http://local").searchParams.get("nivel");
         return respuesta(deudas(estado.fiados, nivel));
       }
       const pago = url.match(/\/fiados\/(\d+)\/pagar/);
       if (pago && metodo === "PATCH") {
+        if (pagoEliminado) {
+          return respuesta(
+            { message: "El departamento ya no existe; actualiza la lista y elige otro." },
+            404,
+          );
+        }
         const fiado = estado.fiados.find((item) => item.id === Number(pago[1]));
         if (!fiado) return respuesta({ message: "Fiado no encontrado" }, 404);
         if (fiado.estado === "PAGADO") {
@@ -147,28 +180,6 @@ function simularApi({
       }
       if (url.includes("/departamentos/") && url.endsWith("/fiados")) {
         return respuesta(estado.fiados.filter((fiado) => fiado.departamentoId === 1));
-      }
-      if (url.endsWith("/fiados") && metodo === "POST") {
-        const datos = JSON.parse(String(init?.body)) as SolicitudFiado;
-        const creados = datos.items.map((item, indice) => {
-          const producto = productos.find((p) => p.id === item.productoId)!;
-          const fiado: Fiado = {
-            id: estado.fiados.length + indice + 1,
-            departamentoId: datos.departamentoId,
-            productoId: item.productoId,
-            nombreProducto: producto.nombre,
-            tipoVenta: producto.tipoVenta,
-            cantidad: String(item.cantidad),
-            precioUnitario: producto.precioVenta,
-            subtotal: String(item.cantidad * Number(producto.precioVenta)),
-            estado: "PENDIENTE",
-            creadoEn: "2026-11-25T10:30:00Z",
-            pagadoEn: null,
-          };
-          estado.fiados.push(fiado);
-          return fiado;
-        });
-        return respuesta(creados, 201);
       }
       return respuesta(null, 404);
     }),
@@ -188,7 +199,22 @@ function renderizar() {
 async function navegarAlDepartamento() {
   fireEvent.click(await screen.findByRole("button", { name: "Ver torre 1" }));
   fireEvent.click(await screen.findByRole("button", { name: "Ver piso 1 de la torre 1" }));
-  return screen.findByRole("button", { name: "Ver fiados de Torre 1 Departamento 101" });
+  return screen.findByRole("button", { name: "Ver envíos de Torre 1 Departamento 101" });
+}
+
+async function abrirModalPago(panel: HTMLElement) {
+  fireEvent.click(await within(panel).findByRole("button", { name: "Marcar como pagado" }));
+  const pago = await screen.findByRole("dialog", { name: "Pagar envío" });
+  expect(within(pago).getByRole("button", { name: "Efectivo" })).toBeInTheDocument();
+  expect(within(pago).getByRole("button", { name: "Transferencia" })).toBeInTheDocument();
+  expect(within(pago).getByRole("button", { name: "Ambos" })).toBeInTheDocument();
+  return pago;
+}
+
+async function pagarConEfectivoExacto(panel: HTMLElement) {
+  const pago = await abrirModalPago(panel);
+  fireEvent.click(within(pago).getByRole("button", { name: "Exacto" }));
+  fireEvent.click(within(pago).getByRole("button", { name: "Confirmar pago" }));
 }
 
 afterEach(() => {
@@ -212,18 +238,27 @@ describe("ClientesPage", () => {
       ),
     ).toBe(true);
 
+    const grillaTorres = screen.getByRole("button", { name: "Ver torre 1" }).parentElement;
+    expect(grillaTorres).toHaveClass("flex-wrap", "justify-center");
+    expect(grillaTorres?.parentElement).toHaveClass("justify-center");
+
     fireEvent.click(screen.getByRole("button", { name: "Ver torre 1" }));
     expect(await screen.findByRole("button", { name: "Ver piso 1 de la torre 1" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Ver piso 1 de la torre 1" }));
     expect(
-      await screen.findByRole("button", { name: "Ver fiados de Torre 1 Departamento 101" }),
+      await screen.findByRole("button", { name: "Ver envíos de Torre 1 Departamento 101" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Ver fiados de Torre 1 Departamento 102" }),
+      screen.getByRole("button", { name: "Ver envíos de Torre 1 Departamento 102" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/elige un cuadrado para continuar/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Volver a pisos" }));
+    const volver = screen.getByRole("button", { name: "Volver a pisos" });
+    const revisar = screen.getByRole("button", { name: "Revisar envíos" });
+    expect(volver.parentElement).toBe(revisar.parentElement);
+
+    fireEvent.click(volver);
     expect(await screen.findByRole("button", { name: "Ver piso 1 de la torre 1" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Volver a torres" }));
     expect(await screen.findByRole("button", { name: "Ver torre 1" })).toBeInTheDocument();
@@ -242,58 +277,127 @@ describe("ClientesPage", () => {
     expect(screen.queryByRole("button", { name: "Ver torre 1" })).not.toBeInTheDocument();
   });
 
-  it("registra un fiado y marca los pendientes como pagados", async () => {
+  it("muestra los envíos del departamento y permite pagarlos con el modal de ventas", async () => {
     const peticiones = simularApi();
     renderizar();
 
-    const departamento = await navegarAlDepartamento();
-    fireEvent.click(departamento);
+    fireEvent.click(await navegarAlDepartamento());
 
     const detalle = await screen.findByRole("dialog", { name: "Torre 1 Departamento 101" });
     expect(await within(detalle).findByText("Pan")).toBeInTheDocument();
-    expect(within(detalle).getByText("Pendiente")).toBeInTheDocument();
+    expect(within(detalle).getByText("Activo")).toBeInTheDocument();
+    expect(within(detalle).queryByRole("button", { name: "Registrar fiado" })).not.toBeInTheDocument();
+    expect(within(detalle).queryByRole("button", { name: "Registrar envío" })).not.toBeInTheDocument();
 
-    fireEvent.click(within(detalle).getByRole("button", { name: "Registrar fiado" }));
-    const formulario = await screen.findByRole("dialog", { name: "Registrar fiado" });
-    await within(formulario).findByRole("option", { name: /Pan/ });
-    fireEvent.change(within(formulario).getByLabelText("Producto"), {
-      target: { value: "10" },
-    });
-    fireEvent.change(within(formulario).getByLabelText("Cantidad"), {
-      target: { value: "1" },
-    });
-    fireEvent.click(within(formulario).getByRole("button", { name: "Agregar producto" }));
-    expect(await within(formulario).findByText(/Pan · 1/)).toBeInTheDocument();
-    fireEvent.click(within(formulario).getByRole("button", { name: "Guardar fiado" }));
-
-    const actualizado = await screen.findByRole("dialog", { name: "Torre 1 Departamento 101" });
-    await waitFor(() => expect(within(actualizado).getAllByText("Pan")).toHaveLength(2));
-    expect(within(actualizado).getByText("Fiado registrado.")).toBeInTheDocument();
-    expect(
-      peticiones.mock.calls.some(([url, init]) => url.endsWith("/fiados") && init?.method === "POST"),
-    ).toBe(true);
-
-    const pagar = (await within(actualizado).findAllByRole("button", { name: "Marcar pagado" }))[0];
-    fireEvent.click(pagar);
-
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("dialog", { name: "Torre 1 Departamento 101" })).getAllByText("Pagado"),
-      ).toHaveLength(1),
-    );
+    const pago = await abrirModalPago(detalle);
     expect(
       peticiones.mock.calls.some(([url, init]) =>
         url.includes("/fiados/1/pagar") && init?.method === "PATCH",
       ),
-    ).toBe(true);
+    ).toBe(false);
+    fireEvent.click(within(pago).getByRole("button", { name: "Exacto" }));
+    fireEvent.click(within(pago).getByRole("button", { name: "Confirmar pago" }));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("dialog", { name: "Torre 1 Departamento 101" })).getByText("Pagado"),
+      ).toBeInTheDocument(),
+    );
+    const cobro = peticiones.mock.calls.find(([url, init]) =>
+      url.includes("/fiados/1/pagar") && init?.method === "PATCH",
+    );
+    expect(cobro).toBeDefined();
+    expect(JSON.parse(String(cobro?.[1]?.body))).toMatchObject({
+      metodoPago: "EFECTIVO",
+      efectivoRecibido: 10,
+      medioTransferencia: null,
+    });
+    expect(
+      peticiones.mock.calls.some(([url, init]) => url.endsWith("/fiados") && init?.method === "POST"),
+    ).toBe(false);
+    expect(await screen.findByText("Envío pagado y venta registrada.")).toBeInTheDocument();
   });
 
-  it("revisa las deudas agrupadas y permite pagar desde el panel", async () => {
+  it("paga el envío por transferencia eligiendo Yape o Plin", async () => {
     const peticiones = simularApi();
     renderizar();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Revisar fiados" }));
-    const panel = await screen.findByRole("dialog", { name: "Revisar fiados" });
+    fireEvent.click(await navegarAlDepartamento());
+    const detalle = await screen.findByRole("dialog", { name: "Torre 1 Departamento 101" });
+    fireEvent.click(await within(detalle).findByRole("button", { name: "Marcar como pagado" }));
+    const pago = await screen.findByRole("dialog", { name: "Pagar envío" });
+    fireEvent.click(within(pago).getByRole("button", { name: "Transferencia" }));
+    fireEvent.click(within(pago).getByRole("button", { name: "Confirmar pago" }));
+
+    const billetera = await screen.findByRole("dialog", { name: "Yape o Plin" });
+    fireEvent.click(within(billetera).getByRole("button", { name: "Plin" }));
+
+    await waitFor(() =>
+      expect(
+        peticiones.mock.calls.some(([url, init]) =>
+          url.includes("/fiados/1/pagar") && init?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+    const cobro = peticiones.mock.calls.find(([url, init]) =>
+      url.includes("/fiados/1/pagar") && init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(cobro?.[1]?.body))).toMatchObject({
+      metodoPago: "TRANSFERENCIA",
+      medioTransferencia: "PLIN",
+    });
+    expect(await screen.findByText("Envío pagado y venta registrada.")).toBeInTheDocument();
+  });
+
+  it("paga el envío con efectivo y transferencia a la vez", async () => {
+    const peticiones = simularApi();
+    renderizar();
+
+    fireEvent.click(await navegarAlDepartamento());
+    const detalle = await screen.findByRole("dialog", { name: "Torre 1 Departamento 101" });
+    fireEvent.click(await within(detalle).findByRole("button", { name: "Marcar como pagado" }));
+    const pago = await screen.findByRole("dialog", { name: "Pagar envío" });
+    fireEvent.click(within(pago).getByRole("button", { name: "Ambos" }));
+    fireEvent.change(within(pago).getByLabelText("Efectivo"), { target: { value: "4" } });
+    fireEvent.click(within(pago).getByRole("button", { name: "Confirmar pago" }));
+    const billetera = await screen.findByRole("dialog", { name: "Yape o Plin" });
+    fireEvent.click(within(billetera).getByRole("button", { name: "Yape" }));
+
+    await waitFor(() =>
+      expect(
+        peticiones.mock.calls.some(([url, init]) =>
+          url.includes("/fiados/1/pagar") && init?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+    const cobro = peticiones.mock.calls.find(([url, init]) =>
+      url.includes("/fiados/1/pagar") && init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(cobro?.[1]?.body))).toMatchObject({
+      metodoPago: "AMBOS",
+      montoEfectivo: 4,
+      medioTransferencia: "YAPE",
+    });
+  });
+
+  it("vuelve al inicio si el departamento fue borrado desde otro dispositivo", async () => {
+    simularApi({ pagoEliminado: true });
+    renderizar();
+
+    fireEvent.click(await navegarAlDepartamento());
+    const detalle = await screen.findByRole("dialog", { name: "Torre 1 Departamento 101" });
+    await pagarConEfectivoExacto(detalle);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("ya no existe");
+    expect(await screen.findByRole("button", { name: "Ver torre 1" })).toBeInTheDocument();
+  });
+
+  it("revisa los envíos activos agrupados y permite pagar desde el panel", async () => {
+    const peticiones = simularApi();
+    renderizar();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar envíos" }));
+    const panel = await screen.findByRole("dialog", { name: "Historial de envíos" });
     expect(await within(panel).findByText("Torre 1")).toBeInTheDocument();
     expect(within(panel).getByText(/Torre 1 Departamento 101/)).toBeInTheDocument();
     expect(within(panel).getByText("Pan")).toBeInTheDocument();
@@ -301,30 +405,29 @@ describe("ClientesPage", () => {
       peticiones.mock.calls.some(([url]) => url.includes("/fiados/deudas?nivel=edificio")),
     ).toBe(true);
 
-    fireEvent.click(within(panel).getByRole("button", { name: "Marcar pagado" }));
+    await pagarConEfectivoExacto(panel);
 
-    expect(await within(panel).findByText("No hay fiados pendientes.")).toBeInTheDocument();
-    expect(within(panel).getByText("Fiado marcado como pagado.")).toBeInTheDocument();
+    expect(await within(panel).findByText("No hay envíos activos.")).toBeInTheDocument();
+    expect(within(panel).getByText("Envío pagado y venta registrada.")).toBeInTheDocument();
   });
 
-  it("muestra estados vacíos cuando no hay fiados", async () => {
+  it("muestra estados vacíos cuando no hay envíos", async () => {
     simularApi({ conFiado: false });
     renderizar();
 
-    const departamento = await navegarAlDepartamento();
-    fireEvent.click(departamento);
+    fireEvent.click(await navegarAlDepartamento());
 
     const detalle = await screen.findByRole("dialog", { name: "Torre 1 Departamento 101" });
     expect(within(detalle).getByText("Al día")).toBeInTheDocument();
     expect(
-      await within(detalle).findByText("Aún no hay fiados para este departamento."),
+      await within(detalle).findByText("Aún no hay envíos para este departamento."),
     ).toBeInTheDocument();
 
-    fireEvent.click(within(detalle).getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(document.querySelector(".sheet-overlay") as HTMLElement);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Revisar fiados" }));
-    const panel = await screen.findByRole("dialog", { name: "Revisar fiados" });
-    expect(await within(panel).findByText("No hay fiados pendientes.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Revisar envíos" }));
+    const panel = await screen.findByRole("dialog", { name: "Historial de envíos" });
+    expect(await within(panel).findByText("No hay envíos activos.")).toBeInTheDocument();
   });
 
   it("muestra el error de la API", async () => {
@@ -332,5 +435,73 @@ describe("ClientesPage", () => {
     renderizar();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar el edificio.");
+  });
+
+  it("usa iconos distintos para torres, pisos y departamentos", async () => {
+    simularApi({ conFiado: false });
+    renderizar();
+
+    expect(await screen.findByRole("button", { name: "Ver torre 1" })).toBeInTheDocument();
+    expect(document.querySelector("svg.lucide-building")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver torre 1" }));
+    expect(await screen.findByRole("button", { name: "Ver piso 1 de la torre 1" })).toBeInTheDocument();
+    expect(document.querySelector("svg.lucide-door-stairwell")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver piso 1 de la torre 1" }));
+    expect(
+      await screen.findByRole("button", { name: "Ver envíos de Torre 1 Departamento 101" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector("svg.lucide-house")).not.toBeNull();
+  });
+
+  it("muestra la advertencia y permite editar la estructura de torres", async () => {
+    const peticiones = simularApi({ conFiado: false });
+    renderizar();
+
+    await screen.findByRole("button", { name: "Ver torre 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Sistema de torres" }));
+
+    const modal = await screen.findByRole("dialog", { name: "Editar sistema de torres" });
+    expect(within(modal).queryByText(/toda venta o envío registrado/)).not.toBeInTheDocument();
+
+    fireEvent.change(within(modal).getByLabelText("Torres"), { target: { value: "2" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Guardar cambios" }));
+    const confirmacion = await screen.findByRole("alertdialog", { name: "Confirmar cambios del sistema de torres" });
+    expect(confirmacion).toHaveTextContent(/toda venta o envío registrado/);
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar cambios" }));
+
+    await waitFor(() => {
+      const llamada = peticiones.mock.calls.find(
+        ([url, init]) => url.includes("/edificio/config") && init?.method === "PUT",
+      );
+      expect(llamada).toBeDefined();
+      expect(JSON.parse(String(llamada?.[1]?.body))).toEqual({
+        torres: 2,
+        pisosPorTorre: 1,
+        deptosPorPiso: 2,
+      });
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Editar sistema de torres" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("centra un aviso con los departamentos que impiden eliminar una torre", async () => {
+    simularApi({ torresIniciales: 2, bloquearEdicion: true });
+    renderizar();
+
+    await screen.findByRole("button", { name: "Ver torre 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Sistema de torres" }));
+    const modal = await screen.findByRole("dialog", { name: "Editar sistema de torres" });
+    fireEvent.change(within(modal).getByLabelText("Torres"), { target: { value: "1" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Guardar cambios" }));
+    const confirmacion = await screen.findByRole("alertdialog", { name: "Confirmar cambios del sistema de torres" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar cambios" }));
+
+    const aviso = await screen.findByRole("alertdialog", { name: "No se puede eliminar" });
+    expect(aviso).toHaveTextContent("Torre 2 Departamento 101");
+    fireEvent.click(within(aviso).getByRole("button", { name: "Entendido" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
 });

@@ -2,8 +2,6 @@ package com.tuempresa.sistema.inventario;
 
 import com.tuempresa.sistema.common.error.Errores;
 import com.tuempresa.sistema.common.security.UsuarioActual;
-import com.tuempresa.sistema.inventario.dto.AjustarStockRequest;
-import com.tuempresa.sistema.inventario.dto.ActualizarCostoRequest;
 import com.tuempresa.sistema.inventario.dto.CategoriaRequest;
 import com.tuempresa.sistema.inventario.dto.CategoriaResponse;
 import com.tuempresa.sistema.inventario.dto.CrearMermaRequest;
@@ -11,6 +9,7 @@ import com.tuempresa.sistema.inventario.dto.MermaResponse;
 import com.tuempresa.sistema.inventario.dto.ProductoPageResponse;
 import com.tuempresa.sistema.inventario.dto.ProductoRequest;
 import com.tuempresa.sistema.inventario.dto.ProductoResponse;
+import com.tuempresa.sistema.inventario.dto.RegistrarInventarioRequest;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -25,9 +24,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jboss.resteasy.reactive.multipart.FileUpload;
 
@@ -53,6 +55,9 @@ public class InventarioService {
 
     @Inject
     EntityManager entityManager;
+
+    @Inject
+    LoteInventarioService lotes;
 
     @Transactional
     public List<CategoriaResponse> listarCategorias() {
@@ -105,6 +110,7 @@ public class InventarioService {
 
     @Transactional
     public ProductoPageResponse listarProductos(String q, Long categoriaId, int page, int size) {
+        lotes.procesarVencidos();
         List<ProductoResponse> items = productos.buscar(q, categoriaId, page, size).stream()
                 .map(this::aRespuesta)
                 .toList();
@@ -127,6 +133,7 @@ public class InventarioService {
 
         if (producto.stock.signum() > 0) {
             registrarMovimiento(producto, "INGRESO", producto.stock, null);
+            lotes.registrarIngreso(producto, producto.stock, producto.fechaVencimiento, producto.costoActual);
         }
         return aRespuesta(producto);
     }
@@ -145,44 +152,62 @@ public class InventarioService {
     }
 
     @Transactional
-    public ProductoResponse ajustarStock(Long id, AjustarStockRequest solicitud) {
-        Producto producto = buscarProducto(id);
-        BigDecimal cantidad = solicitud.cantidad();
-        if (cantidad.signum() == 0) {
-            throw Errores.badRequest("La cantidad debe ser diferente de cero");
+    public List<ProductoResponse> registrarInventario(RegistrarInventarioRequest solicitud) {
+        lotes.procesarVencidos();
+        Set<Long> productosDelRegistro = new HashSet<>();
+        List<ProductoResponse> actualizados = new ArrayList<>();
+
+        for (RegistrarInventarioRequest.Linea linea : solicitud.items()) {
+            if (!productosDelRegistro.add(linea.productoId())) {
+                throw Errores.badRequest("No repitas productos en el registro de inventario");
+            }
+
+            Producto producto = buscarProducto(linea.productoId());
+            BigDecimal cantidad = linea.cantidad();
+            if (cantidad.signum() <= 0) {
+                throw Errores.badRequest("La cantidad a ingresar debe ser mayor a cero");
+            }
+            validarStock(producto.tipoVenta, cantidad);
+            validarStock(producto.tipoVenta, producto.stock.add(cantidad));
+
+            producto.stock = producto.stock.add(cantidad);
+            if (linea.costo() != null) {
+                producto.costoActual = linea.costo().setScale(2, RoundingMode.HALF_UP);
+            }
+            lotes.registrarIngreso(producto, cantidad, linea.fechaVencimiento(),
+                    linea.costo() == null ? producto.costoActual : linea.costo().setScale(2, RoundingMode.HALF_UP));
+            registrarMovimiento(producto, "INGRESO", cantidad, null);
+            actualizados.add(aRespuesta(producto));
         }
 
-        BigDecimal nuevoStock = producto.stock.add(cantidad);
-        if (nuevoStock.signum() < 0) {
-            throw Errores.badRequest("Stock insuficiente para registrar el movimiento");
-        }
-        validarStock(producto.tipoVenta, nuevoStock);
-
-        producto.stock = nuevoStock;
-        registrarMovimiento(producto, cantidad.signum() > 0 ? "INGRESO" : "AJUSTE", cantidad, null);
-        return aRespuesta(producto);
-    }
-
-    @Transactional
-    public ProductoResponse actualizarCosto(Long id, ActualizarCostoRequest solicitud) {
-        Producto producto = buscarProducto(id);
-        producto.costoActual = solicitud.costo() == null ? null : solicitud.costo().setScale(2, RoundingMode.HALF_UP);
-        return aRespuesta(producto);
+        return actualizados;
     }
 
     @Transactional
     public ProductoResponse guardarImagen(Long id, FileUpload archivo) {
         Producto producto = buscarProducto(id);
-        String anterior = producto.imagen;
-        producto.imagen = imagenes.guardar(archivo);
-        if (anterior != null && !anterior.equals(producto.imagen)) {
-            imagenes.borrar(anterior);
+        if (producto.imagen != null && !producto.imagen.isBlank()) {
+            throw Errores.badRequest("Elimina la imagen actual antes de subir otra");
         }
+        producto.imagen = imagenes.guardar(archivo);
+        return aRespuesta(producto);
+    }
+
+    @Transactional
+    public ProductoResponse eliminarImagen(Long id) {
+        Producto producto = buscarProducto(id);
+        if (producto.imagen == null || producto.imagen.isBlank()) {
+            throw Errores.badRequest("El producto no tiene una imagen para eliminar");
+        }
+        String anterior = producto.imagen;
+        producto.imagen = null;
+        imagenes.borrar(anterior);
         return aRespuesta(producto);
     }
 
     @Transactional
     public MermaResponse crearMerma(CrearMermaRequest solicitud) {
+        lotes.procesarVencidos();
         Producto producto = buscarProducto(solicitud.productoId());
         if (!producto.activo) {
             throw Errores.badRequest("El producto no está activo");
@@ -206,6 +231,7 @@ public class InventarioService {
         entityManager.refresh(merma);
 
         producto.stock = producto.stock.subtract(solicitud.cantidad());
+        lotes.consumir(producto, solicitud.cantidad());
         registrarMovimiento(producto, "MERMA", solicitud.cantidad().negate(), merma.id);
         return aRespuesta(merma, producto.nombre);
     }

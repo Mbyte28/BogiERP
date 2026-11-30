@@ -16,7 +16,6 @@ backend/keys/*
 # Archivos subidos en local
 uploads/
 backend/uploads/
-
 # =========================================================
 #  Dependencias y compilados
 # =========================================================

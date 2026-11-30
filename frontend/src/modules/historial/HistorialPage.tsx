@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { fechaHora } from "@/lib/fechas";
 import { historialApi } from "@/lib/historial";
 import { cantidad, dinero } from "@/lib/inventario";
@@ -25,68 +26,13 @@ export default function HistorialPage() {
     enabled: seleccionada !== null,
   });
 
-  if (seleccionada !== null) {
-    const error = detalle.error instanceof Error ? detalle.error.message : null;
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <button
-              type="button"
-              onClick={() => setSeleccionada(null)}
-              className="flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-600 hover:text-primary-500"
-            >
-              <ArrowLeft />
-              Volver al historial
-            </button>
-            <h2 className="mt-2 text-lg font-bold tracking-tight text-ink sm:text-xl">
-              Caja #{seleccionada}
-            </h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              Abierta el {fechaHora(detalle.data?.resumen.abiertaEn)}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void detalle.refetch()}
-          >
-            Actualizar
-          </Button>
-        </div>
-
-        {error && (
-          <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
-            {error}
-          </p>
-        )}
-
-        <DetalleCaja
-          resumen={detalle.data?.resumen}
-          ventas={detalle.data?.ventas ?? []}
-          cargandoResumen={detalle.isPending}
-          cargandoVentas={detalle.isPending}
-          errorResumen={error}
-          errorVentas={error}
-        />
-      </div>
-    );
-  }
-
   const items = cajas.data?.items ?? [];
   const total = cajas.data?.total ?? 0;
   const totalPaginas = Math.max(1, Math.ceil(total / TAMANO));
+  const errorDetalle = detalle.error instanceof Error ? detalle.error.message : null;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">Historial</h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          Consulta las cajas registradas y revisa el detalle de cada una.
-        </p>
-      </div>
-
       <Card>
         <CardHeader>
           <CardTitle>Cajas registradas</CardTitle>
@@ -135,7 +81,7 @@ export default function HistorialPage() {
                         <p className="text-sm font-bold text-ink">{dinero(caja.totalDinero)}</p>
                         <p className="mt-0.5 text-xs text-ink-soft">
                           {caja.totalVentas} {caja.totalVentas === 1 ? "venta" : "ventas"} ·{" "}
-                          {cantidad(caja.totalUnidades)} und / {cantidad(caja.totalKilos)} kg
+                          {cantidad(caja.totalUnidades)} uni / {cantidad(caja.totalKilos)} kg
                         </p>
                       </div>
                     </button>
@@ -181,6 +127,46 @@ export default function HistorialPage() {
           )}
         </CardContent>
       </Card>
+
+      <Sheet
+        open={seleccionada !== null}
+        onOpenChange={(abierta) => !abierta && setSeleccionada(null)}
+      >
+        <SheetContent
+          side="center"
+          title={seleccionada === null ? "Detalle de caja" : `Caja #${seleccionada}`}
+          showClose={false}
+          className="w-[min(96vw,1100px)] max-w-none overflow-hidden p-4 sm:p-6"
+        >
+          <div className="max-h-[calc(85dvh-2rem)] space-y-4 overflow-y-auto pr-2 sm:max-h-[calc(85dvh-3rem)] sm:pr-3">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">
+                Caja #{seleccionada}
+              </h2>
+              {detalle.data?.resumen && (
+                <p className="mt-1 text-sm text-ink-soft">
+                  Abierta el {fechaHora(detalle.data.resumen.abiertaEn)}
+                </p>
+              )}
+            </div>
+
+            {errorDetalle && (
+              <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
+                {errorDetalle}
+              </p>
+            )}
+
+            <DetalleCaja
+              resumen={detalle.data?.resumen}
+              ventas={detalle.data?.ventas ?? []}
+              cargandoResumen={detalle.isPending}
+              cargandoVentas={detalle.isPending}
+              errorResumen={errorDetalle}
+              errorVentas={errorDetalle}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

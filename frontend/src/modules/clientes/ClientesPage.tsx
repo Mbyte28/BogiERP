@@ -1,29 +1,50 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Building,
+  ClipboardList,
+  DoorStairwell,
+  House,
+  Settings2,
+  type LucideIcon,
+} from "lucide-react";
+import { ElegirMedioSheet } from "@/components/pago/ElegirMedioSheet";
+import { FormaPago } from "@/components/pago/FormaPago";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api";
+import { cajaApi } from "@/lib/caja";
 import {
   clientesApi,
   type Departamento,
-  type Fiado,
-  type ItemFiado,
+  type Envio,
   type NivelDeuda,
+  type SolicitudPagoEnvio,
 } from "@/lib/clientes";
 import { fechaHora } from "@/lib/fechas";
 import { cantidad, dinero } from "@/lib/inventario";
+import { REFRESCO_RAPIDO } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
+import {
+  efectivoDesdeTransferencia,
+  pagoValido,
+  transferencia as calcularTransferencia,
+  type MedioTransferencia,
+  type MetodoPago,
+} from "@/lib/venta";
 
 const ESTILO_CAMPO =
   "h-11 w-full rounded-field border border-line bg-app px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40";
 
 type Hoja =
-  | { tipo: "fiados"; departamento: Departamento }
-  | { tipo: "registrar"; departamento: Departamento }
+  | { tipo: "envios"; departamento: Departamento }
   | { tipo: "deudas" };
+type PeriodoEnvios = "dia" | "semana" | "mes";
 
 type CuadroDatos = {
   clave: number;
@@ -32,6 +53,7 @@ type CuadroDatos = {
   pie: string;
   conDeuda: boolean;
   etiqueta: string;
+  Icono: LucideIcon;
   alSeleccionar: () => void;
 };
 
@@ -39,21 +61,37 @@ function mensajeDe(error: unknown, respaldo: string): string {
   return error instanceof Error ? error.message : respaldo;
 }
 
+const AVISO_UBICACION_ELIMINADA =
+  "Esa ubicación ya no existe. Se actualizó el edificio; elígela de nuevo para continuar.";
+
+function esUbicacionEliminada(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 404 &&
+    /departamento|piso/i.test(error.message)
+  );
+}
+
 function Cuadro({ datos }: { datos: CuadroDatos }) {
+  const Icono = datos.Icono;
   return (
     <button
       type="button"
       aria-label={datos.etiqueta}
       onClick={datos.alSeleccionar}
       className={cn(
-        "flex aspect-square min-h-28 w-full flex-col items-center justify-center gap-1 rounded-card border px-2 py-3 text-center shadow-card outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary-500/40",
+        "flex aspect-square min-h-28 w-60 max-w-full flex-col items-center justify-center gap-1 rounded-card border px-2 py-3 text-center shadow-card outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary-500/40",
         datos.conDeuda ? "border-danger bg-danger/10" : "border-success/70 bg-success/10",
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn("size-2.5 rounded-full", datos.conDeuda ? "bg-danger" : "bg-success-strong")}
-      />
+      <Icono size={30} strokeWidth={1.6} aria-hidden="true" className="text-primary-500" />
+        <span
+          aria-hidden="true"
+          className={cn(
+    "h-3 w-3 rounded-full",
+            datos.conDeuda ? "bg-danger" : "bg-success-strong",
+          )}
+        />
       <span className="text-sm font-bold text-ink">{datos.titulo}</span>
       <span className="text-xs text-ink-soft">{datos.subtitulo}</span>
       <span
@@ -68,12 +106,12 @@ function Cuadro({ datos }: { datos: CuadroDatos }) {
   );
 }
 
-function FilaFiado({
-  fiado,
+function FilaEnvio({
+  envio,
   pagando,
   onPagar,
 }: {
-  fiado: Fiado;
+  envio: Envio;
   pagando: boolean;
   onPagar: () => void;
 }) {
@@ -81,21 +119,21 @@ function FilaFiado({
     <li className="flex flex-wrap items-start justify-between gap-3 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold text-ink">{fiado.nombreProducto}</span>
-          <Badge variant={fiado.estado === "PAGADO" ? "success" : "danger"}>
-            {fiado.estado === "PAGADO" ? "Pagado" : "Pendiente"}
+          <span className="text-sm font-bold text-ink">{envio.nombreProducto}</span>
+          <Badge variant={envio.estado === "PAGADO" ? "success" : "danger"}>
+            {envio.estado === "PAGADO" ? "Pagado" : "Activo"}
           </Badge>
         </div>
         <p className="mt-1 text-xs text-ink-soft">
-          {cantidad(fiado.cantidad)} {fiado.tipoVenta === "KILO" ? "kg" : "und"} ×{" "}
-          {dinero(fiado.precioUnitario)} · {fechaHora(fiado.creadoEn)}
+          {cantidad(envio.cantidad)} {envio.tipoVenta === "KILO" ? "kg" : "uni"} ×{" "}
+          {dinero(envio.precioUnitario)} · {fechaHora(envio.creadoEn)}
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
-        <span className="text-sm font-bold text-ink">{dinero(fiado.subtotal)}</span>
-        {fiado.estado === "PENDIENTE" && (
+        <span className="text-sm font-bold text-ink">{dinero(envio.subtotal)}</span>
+        {envio.estado === "PENDIENTE" && (
           <Button type="button" size="sm" variant="secondary" disabled={pagando} onClick={onPagar}>
-            {pagando ? "Pagando…" : "Marcar pagado"}
+            {pagando ? "Pagando…" : "Marcar como pagado"}
           </Button>
         )}
       </div>
@@ -110,22 +148,48 @@ export default function ClientesPage() {
   const [hoja, setHoja] = useState<Hoja | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
+  const [envioPagando, setEnvioPagando] = useState<Envio | null>(null);
+  const [metodoPago, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
+  const [recibido, setRecibido] = useState("");
+  const [efectivo, setEfectivo] = useState("");
+  const [transferencia, setTransferencia] = useState("");
+  const [periodoEnvios, setPeriodoEnvios] = useState<PeriodoEnvios>("mes");
+  const [elegirMedio, setElegirMedio] = useState(false);
 
   const [torresTexto, setTorresTexto] = useState("1");
   const [pisosTexto, setPisosTexto] = useState("1");
   const [deptosTexto, setDeptosTexto] = useState("1");
   const [errorConfig, setErrorConfig] = useState<string | null>(null);
 
-  const [productoId, setProductoId] = useState("");
-  const [cantidadTexto, setCantidadTexto] = useState("1");
-  const [lineas, setLineas] = useState<ItemFiado[]>([]);
-  const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
+  const [editando, setEditando] = useState(false);
+  const [editarTorres, setEditarTorres] = useState("1");
+  const [editarPisos, setEditarPisos] = useState("1");
+  const [editarDeptos, setEditarDeptos] = useState("1");
+  const [confirmarEdicion, setConfirmarEdicion] = useState(false);
+  const [errorEdicion, setErrorEdicion] = useState<string | null>(null);
+  const [bloqueo, setBloqueo] = useState<string | null>(null);
+
+  function reiniciarPorCambioExterno() {
+    setHoja(null);
+    setTorre(null);
+    setPiso(null);
+    setErrorAccion(null);
+    setAviso(AVISO_UBICACION_ELIMINADA);
+    void queryClient.invalidateQueries({ queryKey: ["clientes"] });
+  }
 
   const config = useQuery({
     queryKey: ["clientes", "config"],
     queryFn: clientesApi.configuracion,
   });
   const configurado = config.data?.configurado ?? false;
+
+  const caja = useQuery({
+    queryKey: ["caja", "actual"],
+    queryFn: cajaApi.actual,
+    refetchInterval: REFRESCO_RAPIDO,
+  });
+  const cajaAbierta = caja.data?.abierta === true;
 
   const torres = useQuery({
     queryKey: ["clientes", "torres"],
@@ -145,22 +209,22 @@ export default function ClientesPage() {
 
   const nivel: NivelDeuda = piso !== null ? "piso" : torre !== null ? "torre" : "edificio";
   const deudas = useQuery({
-    queryKey: ["clientes", "deudas", nivel, torre, piso],
-    queryFn: () => clientesApi.deudas(nivel, torre ?? undefined, piso ?? undefined),
+    queryKey: ["clientes", "deudas", nivel, torre, piso, periodoEnvios],
+    queryFn: () => clientesApi.deudas(nivel, torre ?? undefined, piso ?? undefined, periodoEnvios),
     enabled: configurado && hoja?.tipo === "deudas",
   });
 
-  const idFiados = hoja?.tipo === "fiados" ? hoja.departamento.id : null;
-  const fiados = useQuery({
-    queryKey: ["clientes", "fiados", idFiados],
-    queryFn: () => clientesApi.fiados(idFiados as number),
-    enabled: idFiados !== null,
+  const idEnvios = hoja?.tipo === "envios" ? hoja.departamento.id : null;
+  const envios = useQuery({
+    queryKey: ["clientes", "envios", idEnvios],
+    queryFn: () => clientesApi.fiados(idEnvios as number),
+    enabled: idEnvios !== null,
   });
-  const productos = useQuery({
-    queryKey: ["clientes", "productos"],
-    queryFn: clientesApi.productos,
-    enabled: hoja?.tipo === "registrar",
-  });
+
+  useEffect(() => {
+    const error = pisos.error ?? departamentos.error ?? envios.error;
+    if (esUbicacionEliminada(error)) reiniciarPorCambioExterno();
+  }, [pisos.error, departamentos.error, envios.error]);
 
   const configurar = useMutation({
     mutationFn: clientesApi.configurar,
@@ -176,35 +240,126 @@ export default function ClientesPage() {
     },
   });
 
-  const pagar = useMutation({
-    mutationFn: clientesApi.pagar,
+  const reconfigurar = useMutation({
+    mutationFn: clientesApi.reconfigurar,
     onSuccess: async () => {
-      setErrorAccion(null);
-      setAviso("Fiado marcado como pagado.");
+      setEditando(false);
+      setConfirmarEdicion(false);
+      setErrorEdicion(null);
+      setBloqueo(null);
+      setTorre(null);
+      setPiso(null);
+      setAviso("Estructura del edificio actualizada.");
       await queryClient.invalidateQueries({ queryKey: ["clientes"] });
     },
     onError: (error) => {
-      setErrorAccion(mensajeDe(error, "No se pudo marcar el fiado como pagado."));
+      setConfirmarEdicion(false);
+      const mensaje = mensajeDe(error, "No se pudo actualizar la estructura del edificio.");
+      setErrorEdicion(mensaje);
+      if (error instanceof ApiError && error.status === 409) setBloqueo(mensaje);
     },
   });
 
-  const registrar = useMutation({
-    mutationFn: clientesApi.registrar,
+  const pagar = useMutation({
+    mutationFn: ({ id, datos }: { id: number; datos: SolicitudPagoEnvio }) =>
+      clientesApi.pagar(id, datos),
     onSuccess: async () => {
-      setLineas([]);
-      setProductoId("");
-      setCantidadTexto("1");
-      setErrorRegistro(null);
-      setAviso("Fiado registrado.");
-      if (hoja?.tipo === "registrar") {
-        setHoja({ tipo: "fiados", departamento: hoja.departamento });
-      }
-      await queryClient.invalidateQueries({ queryKey: ["clientes"] });
+      setEnvioPagando(null);
+      setElegirMedio(false);
+      setRecibido("");
+      setEfectivo("");
+      setTransferencia("");
+      setErrorAccion(null);
+      setAviso("Envío pagado y venta registrada.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["clientes"] }),
+        queryClient.invalidateQueries({ queryKey: ["caja"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["historial"] }),
+      ]);
     },
     onError: (error) => {
-      setErrorRegistro(mensajeDe(error, "No se pudo registrar el fiado."));
+      if (esUbicacionEliminada(error)) {
+        setEnvioPagando(null);
+        reiniciarPorCambioExterno();
+        return;
+      }
+      setErrorAccion(mensajeDe(error, "No se pudo pagar el envío."));
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        void queryClient.invalidateQueries({ queryKey: ["caja"] });
+      }
     },
   });
+
+  const totalPago = Number(envioPagando?.subtotal ?? 0);
+
+  function alCambiarEfectivo(valor: string) {
+    setEfectivo(valor);
+    setTransferencia(
+      valor === "" ? "" : String(calcularTransferencia(totalPago, Number(valor))),
+    );
+  }
+
+  function alCambiarTransferencia(valor: string) {
+    setTransferencia(valor);
+    setEfectivo(
+      valor === "" ? "" : String(efectivoDesdeTransferencia(totalPago, Number(valor))),
+    );
+  }
+
+  const puedePagar =
+    envioPagando !== null &&
+    cajaAbierta &&
+    pagoValido(metodoPago, totalPago, Number(recibido), Number(efectivo));
+
+  function abrirPago(envio: Envio) {
+    setAviso(null);
+    setErrorAccion(null);
+    setEnvioPagando(envio);
+    setMetodoPago("EFECTIVO");
+    setRecibido("");
+    setEfectivo("");
+    setTransferencia("");
+    setElegirMedio(false);
+  }
+
+  function cerrarPago(abierto: boolean) {
+    if (abierto) return;
+    setEnvioPagando(null);
+    setElegirMedio(false);
+    setErrorAccion(null);
+  }
+
+  function confirmarPago() {
+    if (!envioPagando || !puedePagar) return;
+    if (metodoPago === "TRANSFERENCIA" || metodoPago === "AMBOS") {
+      setErrorAccion(null);
+      setElegirMedio(true);
+      return;
+    }
+    pagar.mutate({
+      id: envioPagando.id,
+      datos: {
+        metodoPago,
+        efectivoRecibido: Number(recibido),
+        montoEfectivo: null,
+        medioTransferencia: null,
+      },
+    });
+  }
+
+  function confirmarMedio(medio: MedioTransferencia) {
+    if (!envioPagando) return;
+    pagar.mutate({
+      id: envioPagando.id,
+      datos: {
+        metodoPago,
+        efectivoRecibido: metodoPago === "EFECTIVO" ? Number(recibido) : null,
+        montoEfectivo: metodoPago === "AMBOS" ? Number(efectivo) : null,
+        medioTransferencia: medio,
+      },
+    });
+  }
 
   function enviarConfiguracion(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -226,20 +381,47 @@ export default function ClientesPage() {
     });
   }
 
-  function abrirFiados(departamento: Departamento) {
-    setAviso(null);
-    setErrorAccion(null);
-    setHoja({ tipo: "fiados", departamento });
+  function abrirEditor() {
+    setEditarTorres(String(config.data?.torres ?? 1));
+    setEditarPisos(String(config.data?.pisosPorTorre ?? 1));
+    setEditarDeptos(String(config.data?.deptosPorPiso ?? 1));
+    setErrorEdicion(null);
+    setBloqueo(null);
+    setConfirmarEdicion(false);
+    setEditando(true);
   }
 
-  function abrirRegistro(departamento: Departamento) {
+  function enviarEdicion(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const valores = [Number(editarTorres), Number(editarPisos), Number(editarDeptos)];
+    if (
+      valores.some((valor) => !Number.isInteger(valor) || valor < 1) ||
+      valores[2] > 99 ||
+      valores[0] * valores[1] * valores[2] > 10000
+    ) {
+      setErrorEdicion(
+        "Ingresa valores enteros positivos, hasta 99 departamentos por piso y un máximo de 10000 departamentos.",
+      );
+      return;
+    }
+    setErrorEdicion(null);
+    setBloqueo(null);
+    setConfirmarEdicion(true);
+  }
+
+  function confirmarCambiosEdicion() {
+    const valores = [Number(editarTorres), Number(editarPisos), Number(editarDeptos)];
+    reconfigurar.mutate({
+      torres: valores[0],
+      pisosPorTorre: valores[1],
+      deptosPorPiso: valores[2],
+    });
+  }
+
+  function abrirEnvios(departamento: Departamento) {
     setAviso(null);
     setErrorAccion(null);
-    setErrorRegistro(null);
-    setLineas([]);
-    setProductoId("");
-    setCantidadTexto("1");
-    setHoja({ tipo: "registrar", departamento });
+    setHoja({ tipo: "envios", departamento });
   }
 
   function cerrarHoja(abierto: boolean) {
@@ -247,29 +429,6 @@ export default function ClientesPage() {
     setHoja(null);
     setAviso(null);
     setErrorAccion(null);
-    setErrorRegistro(null);
-  }
-
-  function agregarLinea(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const producto = productos.data?.find((item) => item.id === Number(productoId));
-    const valor = Number(cantidadTexto);
-    if (!producto) {
-      setErrorRegistro("Selecciona un producto.");
-      return;
-    }
-    if (!Number.isFinite(valor) || valor <= 0) {
-      setErrorRegistro("La cantidad debe ser mayor que cero.");
-      return;
-    }
-    if (producto.tipoVenta === "UNIDAD" && !Number.isInteger(valor)) {
-      setErrorRegistro("Este producto se vende por unidad: usa una cantidad entera.");
-      return;
-    }
-    setLineas((actuales) => [...actuales, { productoId: producto.id, cantidad: valor }]);
-    setProductoId("");
-    setCantidadTexto("1");
-    setErrorRegistro(null);
   }
 
   function cuadros(): CuadroDatos[] {
@@ -277,11 +436,14 @@ export default function ClientesPage() {
       return (departamentos.data ?? []).map((departamento) => ({
         clave: departamento.id,
         titulo: `Depto ${departamento.numero}`,
-        subtitulo: `${departamento.fiadosPendientes} ${departamento.fiadosPendientes === 1 ? "fiado" : "fiados"}`,
+        subtitulo: `${departamento.fiadosPendientes} ${
+          departamento.fiadosPendientes === 1 ? "envío" : "envíos"
+        }`,
         pie: departamento.conDeuda ? dinero(departamento.totalPendiente) : "Al día",
         conDeuda: departamento.conDeuda,
-        etiqueta: `Ver fiados de ${departamento.etiqueta}`,
-        alSeleccionar: () => abrirFiados(departamento),
+        etiqueta: `Ver envíos de ${departamento.etiqueta}`,
+        Icono: House,
+        alSeleccionar: () => abrirEnvios(departamento),
       }));
     }
     if (torre !== null) {
@@ -294,7 +456,15 @@ export default function ClientesPage() {
           : "Al día",
         conDeuda: item.departamentosConDeuda > 0,
         etiqueta: `Ver piso ${item.piso} de la torre ${torre}`,
-        alSeleccionar: () => setPiso(item.piso),
+        Icono: DoorStairwell,
+        alSeleccionar: () => {
+          void queryClient
+            .prefetchQuery({
+              queryKey: ["clientes", "departamentos", torre, item.piso],
+              queryFn: () => clientesApi.departamentos(torre, item.piso),
+            })
+            .finally(() => setPiso(item.piso));
+        },
       }));
     }
     return (torres.data ?? []).map((item) => ({
@@ -306,6 +476,7 @@ export default function ClientesPage() {
         : "Al día",
       conDeuda: item.departamentosConDeuda > 0,
       etiqueta: `Ver torre ${item.torre}`,
+      Icono: Building,
       alSeleccionar: () => setTorre(item.torre),
     }));
   }
@@ -399,54 +570,85 @@ export default function ClientesPage() {
 
   const nivelActual = torre === null ? torres : piso === null ? pisos : departamentos;
   const items = cuadros();
+  const totalDepartamentosNivel = piso !== null
+    ? (departamentos.data?.length ?? 0)
+    : torre !== null
+      ? (pisos.data?.reduce((total, item) => total + item.departamentos, 0) ?? 0)
+      : (config.data?.totalDepartamentos ?? 0);
   const titulo = piso !== null
     ? `Torre ${torre} · Piso ${piso}`
     : torre !== null
       ? `Torre ${torre}`
-      : "Torres del edificio";
-  const totalEstimado = lineas.reduce((suma, linea) => {
-    const producto = productos.data?.find((item) => item.id === linea.productoId);
-    return suma + (producto ? Number(producto.precioVenta) * linea.cantidad : 0);
-  }, 0);
+      : null;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          {torre !== null && (
-            <button
-              type="button"
-              onClick={() => (piso !== null ? setPiso(null) : setTorre(null))}
-              className="flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-600 hover:text-primary-500"
-            >
-              <ArrowLeft />
-              {piso !== null ? "Volver a pisos" : "Volver a torres"}
-            </button>
+          {titulo && (
+            <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">{titulo}</h2>
           )}
-          <h2 className="mt-1 text-lg font-bold tracking-tight text-ink sm:text-xl">{titulo}</h2>
           <p className="mt-1 text-sm text-ink-soft">
-            {config.data?.totalDepartamentos} departamentos · elige un cuadrado para continuar.
+             {totalDepartamentosNivel} departamentos.
           </p>
         </div>
-        <Button
-          type="button"
-          onClick={() => {
-            setAviso(null);
-            setErrorAccion(null);
-            setHoja({ tipo: "deudas" });
-          }}
-        >
-          <ClipboardList />
-          Revisar fiados
+           <Button type="button" size="sm" aria-label="Sistema de torres" onClick={abrirEditor}>
+            <Settings2 />
+            Sistema de torres
         </Button>
       </div>
 
+      {aviso && hoja === null && (
+        <p role="status" className="rounded-field bg-success/15 px-4 py-3 text-sm text-[#3d8f83]">
+          {aviso}
+        </p>
+      )}
+
       <Card>
-        <CardHeader>
-          <CardTitle>{piso !== null ? "Departamentos" : torre !== null ? "Pisos" : "Torres"}</CardTitle>
-          <p className="text-sm text-ink-soft">
-            Coral indica fiados pendientes; menta significa que está al día.
-          </p>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>{piso !== null ? "Departamentos" : torre !== null ? "Pisos" : "Torres"}</CardTitle>
+             <div className="flex flex-wrap items-center gap-4 text-xs text-ink-soft">
+               <span className="inline-flex items-center gap-2">
+                 <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-danger" />
+                 Envío activo
+               </span>
+               <span className="inline-flex items-center gap-2">
+                 <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-success-strong" />
+                 Departamento al día
+               </span>
+             </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {torre !== null && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={piso !== null ? "Volver a pisos" : "Volver a torres"}
+                onClick={() => (piso !== null ? setPiso(null) : setTorre(null))}
+              >
+                <ArrowLeft />
+                <span className="hidden md:inline">
+                  {piso !== null ? "Volver a pisos" : "Volver a torres"}
+                </span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="Revisar envíos"
+              onClick={() => {
+                setAviso(null);
+                setErrorAccion(null);
+                setHoja({ tipo: "deudas" });
+              }}
+            >
+              <ClipboardList />
+              <span className="hidden sm:inline">Revisar envíos</span>
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {nivelActual.error && (
@@ -454,17 +656,26 @@ export default function ClientesPage() {
               {mensajeDe(nivelActual.error, "No se pudo cargar esta información.")}
             </p>
           )}
-          {nivelActual.isPending ? (
-            <p className="py-8 text-center text-sm text-ink-soft">Cargando…</p>
-          ) : items.length ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-              {items.map((datos) => (
-                <Cuadro key={datos.clave} datos={datos} />
-              ))}
-            </div>
-          ) : (
-            <p className="py-8 text-center text-sm text-ink-soft">Aún no hay datos para mostrar.</p>
-          )}
+          <div className="flex min-h-[24rem] items-center justify-center rounded-field border border-line/60 bg-app/40 p-4">
+            {nivelActual.isPending ? (
+              <div className="flex w-full max-w-[47.5rem] flex-wrap justify-center gap-5">
+                {[0, 1, 2].map((indice) => (
+                  <div
+                    key={indice}
+                    className="aspect-square min-h-28 w-60 max-w-full rounded-card border border-line bg-surface/70"
+                  />
+                ))}
+              </div>
+            ) : items.length ? (
+              <div className="flex w-full max-w-[47.5rem] flex-wrap justify-center gap-5">
+                {items.map((datos) => (
+                  <Cuadro key={datos.clave} datos={datos} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-center text-sm text-ink-soft">Aún no hay datos para mostrar.</p>
+            )}
+          </div>
         </CardContent>
       </Card>
 
@@ -472,27 +683,17 @@ export default function ClientesPage() {
         {hoja && (
           <SheetContent
             side="bottom"
-            title={
-              hoja.tipo === "deudas"
-                ? "Revisar fiados"
-                : hoja.tipo === "registrar"
-                  ? "Registrar fiado"
-                  : hoja.departamento.etiqueta
-            }
+             title={hoja.tipo === "deudas" ? "Historial de envíos" : hoja.departamento.etiqueta}
             className="overflow-y-auto"
           >
             <div className="mb-4 pr-10">
               <h3 className="text-lg font-bold tracking-tight text-ink">
-                {hoja.tipo === "deudas"
-                  ? "Fiados pendientes"
-                  : hoja.tipo === "registrar"
-                    ? "Registrar fiado"
-                    : hoja.departamento.etiqueta}
+                 {hoja.tipo === "deudas" ? "Historial de envíos" : hoja.departamento.etiqueta}
               </h3>
               <p className="mt-1 text-sm text-ink-soft">
-                {hoja.tipo === "deudas"
-                  ? `Agrupados por ${nivel === "edificio" ? "torre" : nivel === "torre" ? "piso" : "departamento"}.`
-                  : hoja.departamento.etiqueta}
+                 {hoja.tipo === "deudas"
+                   ? `Agrupados por ${nivel === "edificio" ? "torre" : nivel === "torre" ? "piso" : "departamento"}.`
+                   : null}
               </p>
             </div>
 
@@ -501,162 +702,76 @@ export default function ClientesPage() {
                 {aviso}
               </p>
             )}
-            {errorAccion && (
+            {errorAccion && envioPagando === null && (
               <p role="alert" className="mb-3 rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
                 {errorAccion}
               </p>
             )}
 
-            {hoja.tipo === "fiados" && (
+            {hoja.tipo === "envios" && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={hoja.departamento.conDeuda ? "danger" : "success"}>
-                    {hoja.departamento.conDeuda ? "Con deuda" : "Al día"}
+                    {hoja.departamento.conDeuda ? "Con envíos activos" : "Al día"}
                   </Badge>
                   <span className="text-sm text-ink-soft">
-                    {hoja.departamento.fiadosPendientes} pendiente(s) ·{" "}
+                    {hoja.departamento.fiadosPendientes} activo(s) ·{" "}
                     {dinero(hoja.departamento.totalPendiente)}
                   </span>
                 </div>
-                <Button type="button" onClick={() => abrirRegistro(hoja.departamento)}>
-                  <Plus />
-                  Registrar fiado
-                </Button>
-                {fiados.error && (
+                {envios.error && (
                   <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
-                    {mensajeDe(fiados.error, "No se pudo cargar los fiados.")}
+                    {mensajeDe(envios.error, "No se pudo cargar los envíos.")}
                   </p>
                 )}
-                {fiados.isPending ? (
-                  <p className="py-6 text-center text-sm text-ink-soft">Cargando fiados…</p>
-                ) : fiados.data?.length ? (
+                {envios.isPending ? (
+                  <p className="py-6 text-center text-sm text-ink-soft">Cargando envíos…</p>
+                ) : envios.data?.length ? (
                   <ul className="divide-y divide-line/70">
-                    {fiados.data.map((fiado) => (
-                      <FilaFiado
-                        key={fiado.id}
-                        fiado={fiado}
+                    {envios.data.map((envio) => (
+                      <FilaEnvio
+                        key={envio.id}
+                        envio={envio}
                         pagando={pagar.isPending}
-                        onPagar={() => {
-                          setAviso(null);
-                          setErrorAccion(null);
-                          pagar.mutate(fiado.id);
-                        }}
+                        onPagar={() => abrirPago(envio)}
                       />
                     ))}
                   </ul>
                 ) : (
                   <p className="py-6 text-center text-sm text-ink-soft">
-                    Aún no hay fiados para este departamento.
+                    Aún no hay envíos para este departamento.
                   </p>
                 )}
               </div>
             )}
 
-            {hoja.tipo === "registrar" && (
-              <div className="space-y-4">
-                <p className="text-sm text-ink-soft">{hoja.departamento.etiqueta}</p>
-                <form onSubmit={agregarLinea} className="space-y-3">
-                  <div>
-                    <label htmlFor="fiado-producto" className="text-xs font-semibold text-ink">
-                      Producto
-                    </label>
-                    <select
-                      id="fiado-producto"
-                      value={productoId}
-                      onChange={(evento) => setProductoId(evento.target.value)}
-                      className={cn(ESTILO_CAMPO, "mt-2")}
-                    >
-                      <option value="">Selecciona un producto</option>
-                      {(productos.data ?? []).map((producto) => (
-                        <option key={producto.id} value={producto.id}>
-                          {producto.nombre} · {dinero(producto.precioVenta)} ·{" "}
-                          {cantidad(producto.stock)} {producto.tipoVenta === "KILO" ? "kg" : "und"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="fiado-cantidad" className="text-xs font-semibold text-ink">
-                      Cantidad
-                    </label>
-                    <input
-                      id="fiado-cantidad"
-                      type="number"
-                      min="0.001"
-                      step="0.001"
-                      inputMode="decimal"
-                      value={cantidadTexto}
-                      onChange={(evento) => setCantidadTexto(evento.target.value)}
-                      className={cn(ESTILO_CAMPO, "mt-2")}
-                    />
-                  </div>
-                  <Button type="submit" variant="secondary" className="w-full">
-                    Agregar producto
-                  </Button>
-                </form>
-
-                {errorRegistro && (
+             {hoja.tipo === "deudas" && (
+               <div className="space-y-4">
+                 <div>
+                   <p className="mb-2 text-xs font-semibold uppercase text-ink-soft">Periodo</p>
+                   <div role="group" aria-label="Periodo de envíos" className="flex gap-2 rounded-full bg-app p-1">
+                     {(["dia", "semana", "mes"] as const).map((periodo) => (
+                       <button
+                         key={periodo}
+                         type="button"
+                         aria-pressed={periodoEnvios === periodo}
+                         onClick={() => setPeriodoEnvios(periodo)}
+                         className={`min-h-11 flex-1 rounded-full px-3 text-xs font-semibold capitalize transition-colors ${
+                           periodoEnvios === periodo ? "bg-primary-500 text-white" : "text-ink-soft hover:bg-surface"
+                         }`}
+                       >
+                         {periodo}
+                       </button>
+                     ))}
+                   </div>
+                 </div>
+                 {deudas.error && (
                   <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
-                    {errorRegistro}
-                  </p>
-                )}
-
-                {lineas.length > 0 && (
-                  <div className="space-y-3">
-                    <ul className="divide-y divide-line/70 rounded-field border border-line px-4">
-                      {lineas.map((linea, indice) => {
-                        const producto = productos.data?.find((item) => item.id === linea.productoId);
-                        return (
-                          <li key={`${linea.productoId}-${indice}`} className="flex min-h-11 items-center justify-between gap-3 py-2">
-                            <span className="min-w-0 flex-1 truncate text-sm text-ink">
-                              {producto?.nombre ?? `Producto ${linea.productoId}`} ·{" "}
-                              {cantidad(linea.cantidad)}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`Quitar ${producto?.nombre ?? "producto"}`}
-                              onClick={() =>
-                                setLineas((actuales) => actuales.filter((_, i) => i !== indice))
-                              }
-                              className="flex size-11 items-center justify-center rounded-xl text-[#c75f53] hover:bg-danger/10"
-                            >
-                              ✕
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <p className="text-sm text-ink-soft">
-                      Total estimado: <span className="font-bold text-ink">{dinero(totalEstimado)}</span>
-                    </p>
-                  </div>
-                )}
-
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={lineas.length === 0 || registrar.isPending}
-                  onClick={() =>
-                    registrar.mutate({
-                      departamentoId: hoja.departamento.id,
-                      items: lineas,
-                    })
-                  }
-                >
-                  {registrar.isPending ? "Registrando…" : "Guardar fiado"}
-                </Button>
-              </div>
-            )}
-
-            {hoja.tipo === "deudas" && (
-              <div className="space-y-4">
-                {deudas.error && (
-                  <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
-                    {mensajeDe(deudas.error, "No se pudo cargar las deudas.")}
+                    {mensajeDe(deudas.error, "No se pudo cargar los envíos.")}
                   </p>
                 )}
                 {deudas.isPending ? (
-                  <p className="py-6 text-center text-sm text-ink-soft">Cargando deudas…</p>
+                  <p className="py-6 text-center text-sm text-ink-soft">Cargando envíos…</p>
                 ) : deudas.data?.length ? (
                   <div className="space-y-4">
                     {deudas.data.map((grupo) => (
@@ -666,7 +781,7 @@ export default function ClientesPage() {
                           <span className="text-sm font-bold text-[#c75f53]">{dinero(grupo.total)}</span>
                         </div>
                         <p className="mt-1 text-xs text-ink-soft">
-                          {grupo.cantidad} {grupo.cantidad === 1 ? "fiado pendiente" : "fiados pendientes"}
+                           {grupo.cantidad} {grupo.cantidad === 1 ? "envío" : "envíos"}
                         </p>
                         <div className="mt-3 space-y-3">
                           {grupo.departamentos.map((departamento) => (
@@ -675,16 +790,12 @@ export default function ClientesPage() {
                                 {departamento.etiqueta} · {dinero(departamento.total)}
                               </p>
                               <ul className="divide-y divide-line/70">
-                                {departamento.fiados.map((fiado) => (
-                                  <FilaFiado
-                                    key={fiado.id}
-                                    fiado={fiado}
+                                {departamento.fiados.map((envio) => (
+                                  <FilaEnvio
+                                    key={envio.id}
+                                    envio={envio}
                                     pagando={pagar.isPending}
-                                    onPagar={() => {
-                                      setAviso(null);
-                                      setErrorAccion(null);
-                                      pagar.mutate(fiado.id);
-                                    }}
+                                    onPagar={() => abrirPago(envio)}
                                   />
                                 ))}
                               </ul>
@@ -695,13 +806,185 @@ export default function ClientesPage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="py-6 text-center text-sm text-ink-soft">No hay fiados pendientes.</p>
+                  <p className="py-6 text-center text-sm text-ink-soft">No hay envíos activos.</p>
                 )}
               </div>
             )}
           </SheetContent>
         )}
       </Sheet>
+
+      <Sheet open={envioPagando !== null} onOpenChange={cerrarPago}>
+        {envioPagando && (
+          <SheetContent side="bottom" title="Pagar envío" className="overflow-y-auto">
+            <div className="mb-5 pr-10">
+              <h3 className="text-lg font-bold tracking-tight text-ink">Pagar envío</h3>
+              <p className="mt-1 text-sm text-ink-soft">
+                {envioPagando.nombreProducto} · {cantidad(envioPagando.cantidad)}{" "}
+                {envioPagando.tipoVenta === "KILO" ? "kg" : "uni"} ·{" "}
+                {dinero(envioPagando.subtotal)}
+              </p>
+            </div>
+            <FormaPago
+              idBase="pago-envio"
+              total={totalPago}
+              metodoPago={metodoPago}
+              onMetodo={setMetodoPago}
+              recibido={recibido}
+              onRecibido={setRecibido}
+              efectivo={efectivo}
+              onEfectivo={alCambiarEfectivo}
+              transferencia={transferencia}
+              onTransferencia={alCambiarTransferencia}
+              cajaAbierta={cajaAbierta}
+              pendiente={pagar.isPending}
+              puedeFinalizar={puedePagar}
+              mensaje={errorAccion}
+              onFinalizar={confirmarPago}
+              etiquetaFinalizar="Confirmar pago"
+            />
+          </SheetContent>
+        )}
+      </Sheet>
+
+      <ElegirMedioSheet
+        abierto={elegirMedio && envioPagando !== null}
+        total={totalPago}
+        onElegir={confirmarMedio}
+        onCerrar={() => setElegirMedio(false)}
+      />
+
+      <Sheet
+        open={editando}
+        onOpenChange={(abierto) => {
+          setEditando(abierto);
+           if (!abierto) {
+             setErrorEdicion(null);
+             setBloqueo(null);
+             setConfirmarEdicion(false);
+           }
+        }}
+      >
+        {editando && (
+          <SheetContent side="center" title="Editar sistema de torres">
+            <div className="mb-5 pr-10">
+              <h3 className="text-lg font-bold tracking-tight text-ink">
+                Editar sistema de torres
+              </h3>
+              <p className="mt-1 text-sm text-ink-soft">
+                Ajusta la cantidad de torres, pisos por torre y departamentos por piso.
+              </p>
+            </div>
+            <form onSubmit={enviarEdicion} className="space-y-4">
+              <div>
+                <label htmlFor="editar-torres" className="text-xs font-semibold text-ink">
+                  Torres
+                </label>
+                <input
+                  id="editar-torres"
+                  type="number"
+                  min="1"
+                  required
+                  value={editarTorres}
+                  onChange={(evento) => setEditarTorres(evento.target.value)}
+                  className={cn(ESTILO_CAMPO, "mt-2")}
+                />
+              </div>
+              <div>
+                <label htmlFor="editar-pisos" className="text-xs font-semibold text-ink">
+                  Pisos por torre
+                </label>
+                <input
+                  id="editar-pisos"
+                  type="number"
+                  min="1"
+                  required
+                  value={editarPisos}
+                  onChange={(evento) => setEditarPisos(evento.target.value)}
+                  className={cn(ESTILO_CAMPO, "mt-2")}
+                />
+              </div>
+              <div>
+                <label htmlFor="editar-deptos" className="text-xs font-semibold text-ink">
+                  Departamentos por piso
+                </label>
+                <input
+                  id="editar-deptos"
+                  type="number"
+                  min="1"
+                  max="99"
+                  required
+                  value={editarDeptos}
+                  onChange={(evento) => setEditarDeptos(evento.target.value)}
+                  className={cn(ESTILO_CAMPO, "mt-2")}
+                />
+              </div>
+
+               {errorEdicion && (
+                <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
+                  {errorEdicion}
+                </p>
+              )}
+
+              <Button type="submit" className="w-full" disabled={reconfigurar.isPending}>
+                {reconfigurar.isPending ? "Guardando…" : "Guardar cambios"}
+              </Button>
+            </form>
+          </SheetContent>
+        )}
+      </Sheet>
+
+      {bloqueo &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4">
+            <div
+              role="alertdialog"
+              aria-label="No se puede eliminar"
+              className="w-full max-w-md rounded-3xl bg-surface p-6 text-center shadow-card"
+            >
+              <AlertTriangle size={32} strokeWidth={1.6} aria-hidden="true" className="mx-auto text-[#c75f53]" />
+              <h3 className="mt-3 text-lg font-bold text-ink">No se puede eliminar</h3>
+              <p className="mt-2 text-sm text-ink-soft">
+                Estos departamentos tienen envíos activos y no se pueden quitar:
+              </p>
+              <p className="mt-3 rounded-field bg-danger/10 px-4 py-3 text-sm font-semibold text-[#c75f53]">
+                {bloqueo}
+              </p>
+              <Button type="button" className="mt-5 w-full" onClick={() => setBloqueo(null)}>
+                Entendido
+              </Button>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {confirmarEdicion &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4">
+            <div
+              role="alertdialog"
+              aria-label="Confirmar cambios del sistema de torres"
+              className="w-full max-w-md rounded-3xl bg-surface p-6 shadow-card"
+            >
+              <AlertTriangle size={32} strokeWidth={1.6} aria-hidden="true" className="mx-auto text-[#c75f53]" />
+              <h3 className="mt-3 text-center text-lg font-bold text-ink">Confirmar cambios</h3>
+              <p className="mt-2 text-center text-sm leading-relaxed text-ink-soft">
+                Advertencia: toda venta o envío registrado en una torre, piso o departamento que sea
+                eliminado se eliminará de la caja, del registro de ventas y de las métricas del
+                dashboard. Esta acción no se puede deshacer.
+              </p>
+              <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" onClick={() => setConfirmarEdicion(false)}>
+                  Cancelar
+                </Button>
+                <Button type="button" onClick={confirmarCambiosEdicion} disabled={reconfigurar.isPending}>
+                  {reconfigurar.isPending ? "Guardando…" : "Confirmar cambios"}
+                </Button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

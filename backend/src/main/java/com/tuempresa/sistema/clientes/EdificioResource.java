@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -22,7 +23,7 @@ import java.util.List;
 
 @Path("/edificio")
 @Authenticated
-@RequiereModulo(Modulo.CLIENTES)
+@RequiereModulo({Modulo.CLIENTES})
 @Produces(MediaType.APPLICATION_JSON)
 public class EdificioResource {
 
@@ -31,6 +32,7 @@ public class EdificioResource {
 
     @GET
     @Path("/config")
+    @RequiereModulo({Modulo.VENTA, Modulo.CLIENTES})
     public ConfigEdificioResponse configuracion() {
         return servicio.configuracion();
     }
@@ -44,20 +46,30 @@ public class EdificioResource {
                 .build();
     }
 
+    @PUT
+    @Path("/config")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public ConfigEdificioResponse actualizar(@Valid DatosConfigEdificio datos) {
+        return servicio.actualizar(datos);
+    }
+
     @GET
     @Path("/torres")
+    @RequiereModulo({Modulo.VENTA, Modulo.CLIENTES})
     public List<TorreResponse> torres() {
         return servicio.torres();
     }
 
     @GET
     @Path("/torres/{torre}/pisos")
+    @RequiereModulo({Modulo.VENTA, Modulo.CLIENTES})
     public List<PisoResponse> pisos(@PathParam("torre") int torre) {
         return servicio.pisos(torre);
     }
 
     @GET
     @Path("/torres/{torre}/pisos/{piso}/departamentos")
+    @RequiereModulo({Modulo.VENTA, Modulo.CLIENTES})
     public List<DepartamentoResponse> departamentos(
             @PathParam("torre") int torre, @PathParam("piso") int piso) {
         return servicio.departamentos(torre, piso);
