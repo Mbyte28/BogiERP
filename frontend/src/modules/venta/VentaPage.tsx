@@ -218,7 +218,7 @@ export default function VentaPage() {
         </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-[60px] z-30 border-t border-line bg-surface px-4 py-3 shadow-card lg:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface px-4 py-3 shadow-card lg:hidden">
         <Button
           type="button"
           className="mx-auto flex h-12 w-full max-w-md items-center justify-between px-5"
