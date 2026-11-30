@@ -178,7 +178,7 @@ function simularApi({
         fiado.pagadoEn = "2026-11-25T11:00:00Z";
         return respuesta(fiado);
       }
-      if (url.includes("/departamentos/") && url.endsWith("/fiados")) {
+      if (url.includes("/departamentos/") && new URL(url, "http://local").pathname.endsWith("/fiados")) {
         return respuesta(estado.fiados.filter((fiado) => fiado.departamentoId === 1));
       }
       return respuesta(null, 404);

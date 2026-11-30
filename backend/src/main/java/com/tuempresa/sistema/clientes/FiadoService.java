@@ -137,12 +137,22 @@ public class FiadoService {
     }
 
     @Transactional
-    public List<FiadoResponse> porDepartamento(Long departamentoId) {
+    public List<FiadoResponse> porDepartamento(Long departamentoId, String periodo) {
         Departamento departamento = departamentos.findById(departamentoId);
         if (departamento == null) {
             throw Errores.notFound("El departamento ya no existe; actualiza la lista y elige otro.");
         }
-        return fiados.listarPorDepartamento(departamentoId).stream()
+        String rango = periodo == null || periodo.isBlank() ? "mes" : periodo.toLowerCase(Locale.ROOT);
+        if (!List.of("dia", "semana", "mes").contains(rango)) {
+            throw Errores.badRequest("El periodo de envíos no es válido");
+        }
+        ZonedDateTime ahora = ZonedDateTime.now(ZoneId.of("America/Lima"));
+        ZonedDateTime inicio = switch (rango) {
+            case "dia" -> ahora.toLocalDate().atStartOfDay(ahora.getZone());
+            case "semana" -> ahora.toLocalDate().with(DayOfWeek.MONDAY).atStartOfDay(ahora.getZone());
+            default -> ahora.withDayOfMonth(1).toLocalDate().atStartOfDay(ahora.getZone());
+        };
+        return fiados.listarPorDepartamentoDesde(departamentoId, inicio.toInstant()).stream()
                 .map(this::aRespuesta)
                 .toList();
     }

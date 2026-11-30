@@ -121,8 +121,8 @@ export const clientesApi = {
   departamentos: (torre: number, piso: number) =>
     api.get<Departamento[]>(`/edificio/torres/${torre}/pisos/${piso}/departamentos`),
 
-  fiados: (departamentoId: number) =>
-    api.get<Fiado[]>(`/departamentos/${departamentoId}/fiados`),
+  fiados: (departamentoId: number, periodo = "mes") =>
+    api.get<Fiado[]>(`/departamentos/${departamentoId}/fiados?periodo=${periodo}`),
   productos: () => api.get<ProductoFiado[]>("/fiados/productos"),
   deudas: (nivel: NivelDeuda, torre?: number, piso?: number, periodo = "mes") =>
     api.get<DeudaGrupo[]>(`/fiados/deudas${consulta({ nivel, torre, piso, periodo })}`),
