@@ -397,7 +397,7 @@ describe("ClientesPage", () => {
     renderizar();
 
     fireEvent.click(await screen.findByRole("button", { name: "Revisar envíos" }));
-    const panel = await screen.findByRole("dialog", { name: "Revisar envíos" });
+    const panel = await screen.findByRole("dialog", { name: "Historial de envíos" });
     expect(await within(panel).findByText("Torre 1")).toBeInTheDocument();
     expect(within(panel).getByText(/Torre 1 Departamento 101/)).toBeInTheDocument();
     expect(within(panel).getByText("Pan")).toBeInTheDocument();
@@ -423,10 +423,10 @@ describe("ClientesPage", () => {
       await within(detalle).findByText("Aún no hay envíos para este departamento."),
     ).toBeInTheDocument();
 
-    fireEvent.click(within(detalle).getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(document.querySelector(".sheet-overlay") as HTMLElement);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Revisar envíos" }));
-    const panel = await screen.findByRole("dialog", { name: "Revisar envíos" });
+    const panel = await screen.findByRole("dialog", { name: "Historial de envíos" });
     expect(await within(panel).findByText("No hay envíos activos.")).toBeInTheDocument();
   });
 
@@ -460,13 +460,16 @@ describe("ClientesPage", () => {
     renderizar();
 
     await screen.findByRole("button", { name: "Ver torre 1" });
-    fireEvent.click(screen.getByRole("button", { name: "Editar sistema de torres" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sistema de torres" }));
 
     const modal = await screen.findByRole("dialog", { name: "Editar sistema de torres" });
-    expect(within(modal).getByText(/toda venta o envío registrado/)).toBeInTheDocument();
+    expect(within(modal).queryByText(/toda venta o envío registrado/)).not.toBeInTheDocument();
 
     fireEvent.change(within(modal).getByLabelText("Torres"), { target: { value: "2" } });
     fireEvent.click(within(modal).getByRole("button", { name: "Guardar cambios" }));
+    const confirmacion = await screen.findByRole("alertdialog", { name: "Confirmar cambios del sistema de torres" });
+    expect(confirmacion).toHaveTextContent(/toda venta o envío registrado/);
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar cambios" }));
 
     await waitFor(() => {
       const llamada = peticiones.mock.calls.find(
@@ -489,10 +492,12 @@ describe("ClientesPage", () => {
     renderizar();
 
     await screen.findByRole("button", { name: "Ver torre 1" });
-    fireEvent.click(screen.getByRole("button", { name: "Editar sistema de torres" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sistema de torres" }));
     const modal = await screen.findByRole("dialog", { name: "Editar sistema de torres" });
     fireEvent.change(within(modal).getByLabelText("Torres"), { target: { value: "1" } });
     fireEvent.click(within(modal).getByRole("button", { name: "Guardar cambios" }));
+    const confirmacion = await screen.findByRole("alertdialog", { name: "Confirmar cambios del sistema de torres" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar cambios" }));
 
     const aviso = await screen.findByRole("alertdialog", { name: "No se puede eliminar" });
     expect(aviso).toHaveTextContent("Torre 2 Departamento 101");

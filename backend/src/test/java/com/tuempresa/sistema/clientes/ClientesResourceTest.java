@@ -378,8 +378,7 @@ class ClientesResourceTest {
                 .statusCode(200)
                 .extract()
                 .jsonPath();
-        List<Long> pendientes = deudas.getList("departamentos.fiados.id", Long.class);
-        assertFalse(pendientes.contains(fiadoId));
+        assertTrue(deudas.getList("departamentos.fiados.id").toString().contains(String.valueOf(fiadoId)));
 
         given()
                 .cookie(COOKIE, token)

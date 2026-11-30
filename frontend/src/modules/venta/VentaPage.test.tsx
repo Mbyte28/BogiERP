@@ -313,7 +313,7 @@ describe("VentaPage", () => {
     expect(cuerpo.medioTransferencia).toBe("YAPE");
   });
 
-  it("calcula la transferencia al pagar con ambos medios", async () => {
+  it("sincroniza ambos campos al pagar con ambos medios", async () => {
     const peticiones = simularApi();
     renderizar();
 
@@ -321,9 +321,15 @@ describe("VentaPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar Leche entera" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar Leche entera" }));
     fireEvent.click(screen.getByRole("button", { name: "Ambos" }));
-    fireEvent.change(screen.getByLabelText("Efectivo"), { target: { value: "5" } });
 
-    expect(screen.getByText(/Recibido en transferencia/)).toHaveTextContent(/6\.00/);
+    const efectivo = screen.getByRole("spinbutton", { name: "Efectivo" });
+    const transferencia = screen.getByRole("spinbutton", { name: "Transferencia" });
+    fireEvent.change(efectivo, { target: { value: "5" } });
+    expect(transferencia).toHaveValue(6);
+
+    fireEvent.change(transferencia, { target: { value: "4" } });
+    expect(efectivo).toHaveValue(7);
+
     fireEvent.click(screen.getByRole("button", { name: "Finalizar venta" }));
     const medio = await screen.findByRole("dialog", { name: "Yape o Plin" });
     fireEvent.click(within(medio).getByRole("button", { name: "Plin" }));
@@ -334,8 +340,47 @@ describe("VentaPage", () => {
     );
     const cuerpo = JSON.parse(String(llamada?.[1]?.body));
     expect(cuerpo.items[0].cantidad).toBe(2);
-    expect(cuerpo.montoEfectivo).toBe(5);
+    expect(cuerpo.montoEfectivo).toBe(7);
     expect(cuerpo.medioTransferencia).toBe("PLIN");
+  });
+
+  it("acorta el texto del ticket, mantiene el panel fijo y quita el aviso azul", async () => {
+    simularApi();
+    renderizar();
+
+    expect(screen.getByText("Agrega productos.")).toBeInTheDocument();
+    expect(screen.queryByText(/Agrega productos del catálogo para empezar/)).not.toBeInTheDocument();
+
+    const contenedorTicket = screen.getByText("Ticket").closest(".rounded-card")?.parentElement;
+    expect(contenedorTicket).toHaveClass("lg:max-h-[calc(100dvh-7rem)]", "lg:overflow-y-auto");
+    expect(contenedorTicket?.parentElement).toHaveClass("lg:sticky", "lg:top-24", "lg:block");
+
+    fireEvent.click(screen.getByRole("button", { name: "Transferencia" }));
+    expect(screen.queryByText(/Total a transferir/)).not.toBeInTheDocument();
+  });
+
+  it("usa pasos de 1 y no agrega decimales a la cantidad", async () => {
+    simularApi();
+    renderizar();
+
+    await screen.findAllByText("Leche entera");
+    fireEvent.click(screen.getByRole("button", { name: "Agregar Leche entera" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agregar Pollo fresco" }));
+
+    const unidades = screen.getByRole("spinbutton", { name: "Cantidad de Leche entera" });
+    const kilos = screen.getByRole("spinbutton", { name: "Cantidad de Pollo fresco" });
+    expect(unidades).toHaveAttribute("step", "1");
+    expect(unidades).toHaveValue(1);
+    expect(kilos).toHaveAttribute("step", "1");
+    expect(kilos).toHaveValue(1);
+
+    fireEvent.change(unidades, { target: { value: "1.5" } });
+    expect(unidades).toHaveValue(1);
+    fireEvent.change(unidades, { target: { value: "0" } });
+    expect(unidades).toHaveValue(0);
+    expect(screen.getAllByText("Leche entera").length).toBeGreaterThan(1);
+    fireEvent.change(kilos, { target: { value: "1.5" } });
+    expect(kilos).toHaveValue(1.5);
   });
 
   it("muestra el estado de caja junto a Ticket sin fondo ni contenedor", async () => {

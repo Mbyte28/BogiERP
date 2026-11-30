@@ -11,6 +11,7 @@ public record ResumenDashboardResponse(
         BigDecimal kilos,
         long itemsSinCosto,
         long lineas,
+        long ventasCantidad,
         String desde,
         String hasta) {
 }

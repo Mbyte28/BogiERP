@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cajaApi } from "@/lib/caja";
-import { hora } from "@/lib/fechas";
+import { aperturaCaja } from "@/lib/fechas";
 import { dinero } from "@/lib/inventario";
 import { REFRESCO_RAPIDO } from "@/lib/queryClient";
 import { DetalleCaja } from "./DetalleCaja";
@@ -13,6 +13,7 @@ import { DetalleCaja } from "./DetalleCaja";
 export default function CajaPage() {
   const cliente = useQueryClient();
   const [confirmarCierre, setConfirmarCierre] = useState(false);
+  const [estadoSeleccionado, setEstadoSeleccionado] = useState<"abierta" | "cerrar">("abierta");
   const [mensaje, setMensaje] = useState<string | null>(null);
 
   const caja = useQuery({
@@ -22,7 +23,6 @@ export default function CajaPage() {
   });
   const id = caja.data?.caja?.cajaId ?? null;
   const abierta = caja.data?.abierta === true;
-
   const resumen = useQuery({
     queryKey: ["caja", id, "resumen"],
     queryFn: () => cajaApi.resumen(id as number),
@@ -35,7 +35,6 @@ export default function CajaPage() {
     enabled: abierta && id !== null,
     refetchInterval: REFRESCO_RAPIDO,
   });
-
   const abrir = useMutation({
     mutationFn: cajaApi.abrir,
     onSuccess: async () => {
@@ -49,6 +48,7 @@ export default function CajaPage() {
     onSuccess: async () => {
       setMensaje(null);
       setConfirmarCierre(false);
+      setEstadoSeleccionado("abierta");
       await cliente.invalidateQueries({ queryKey: ["caja"] });
     },
     onError: (fallo: Error) => setMensaje(fallo.message),
@@ -56,13 +56,6 @@ export default function CajaPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">Caja</h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          Resumen de la caja actual y detalle de cada venta. Se actualiza automáticamente.
-        </p>
-      </div>
-
       {mensaje && (
         <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
           {mensaje}
@@ -76,9 +69,10 @@ export default function CajaPage() {
           </CardContent>
         </Card>
       ) : !abierta ? (
-        <Card>
+        <Card className="border-danger/20">
           <CardHeader>
-            <CardTitle>No hay caja abierta</CardTitle>
+            <Badge variant="danger" className="w-fit px-4 py-2 text-sm">Caja cerrada</Badge>
+            <CardTitle className="mt-1 text-xl">No hay caja abierta</CardTitle>
             <p className="text-sm text-ink-soft">
               Abre la caja para comenzar a registrar ventas.
             </p>
@@ -95,21 +89,41 @@ export default function CajaPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Badge variant="success">Caja abierta</Badge>
-              <span className="text-xs text-ink-soft">
-                Desde {hora(resumen.data?.abiertaEn)}
-              </span>
+          <div className="flex flex-wrap items-center justify-start gap-4 px-1 py-2">
+            <div>
+              <div role="group" aria-label="Estado de caja" className="inline-flex gap-1 rounded-full bg-app p-1">
+                <button
+                  type="button"
+                  aria-pressed={estadoSeleccionado === "abierta"}
+                  onClick={() => setEstadoSeleccionado("abierta")}
+                  className={`min-h-11 rounded-full px-5 text-sm font-semibold transition-colors ${
+                    estadoSeleccionado === "abierta"
+                      ? "bg-[#ac59db] text-white"
+                      : "text-ink-soft hover:bg-surface"
+                  }`}
+                >
+                  Caja abierta
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={estadoSeleccionado === "cerrar"}
+                  onClick={() => {
+                    setEstadoSeleccionado("cerrar");
+                    setConfirmarCierre(true);
+                  }}
+                  className={`min-h-11 rounded-full px-5 text-sm font-semibold transition-colors ${
+                    estadoSeleccionado === "cerrar"
+                      ? "bg-danger text-white"
+                      : "text-ink-soft hover:bg-surface"
+                  }`}
+                >
+                  Cerrar caja
+                </button>
+              </div>
+              <p className="mt-2 text-sm text-ink-soft">
+                {aperturaCaja(resumen.data?.abiertaEn)}
+              </p>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmarCierre(true)}
-            >
-              Cerrar caja
-            </Button>
           </div>
 
           <DetalleCaja
@@ -125,18 +139,25 @@ export default function CajaPage() {
         </div>
       )}
 
-      <Sheet open={confirmarCierre} onOpenChange={(estado) => !estado && setConfirmarCierre(false)}>
+      <Sheet
+        open={confirmarCierre}
+        onOpenChange={(estado) => {
+          setConfirmarCierre(estado);
+          if (!estado) setEstadoSeleccionado("abierta");
+        }}
+      >
         <SheetContent
           side="bottom"
           title="Cerrar caja"
-          className="sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-1/2 sm:h-auto sm:w-[min(100%,420px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
+          showClose={false}
+          className="h-fit max-h-fit sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-1/2 sm:h-fit sm:w-[min(100%,420px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
         >
           <h3 className="text-lg font-bold text-ink">¿Cerrar la caja?</h3>
           <p className="mt-1 text-sm text-ink-soft">
             Se registrará el cierre con {resumen.data?.totalVentas ?? 0} ventas y{" "}
             {dinero(resumen.data?.totalDinero)}. Después podrás verla en el historial.
           </p>
-          <div className="mt-6 grid grid-cols-2 gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-3">
             <Button
               type="button"
               variant="outline"

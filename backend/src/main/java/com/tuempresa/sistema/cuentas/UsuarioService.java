@@ -2,6 +2,7 @@ package com.tuempresa.sistema.cuentas;
 
 import com.tuempresa.sistema.common.error.Errores;
 import com.tuempresa.sistema.cuentas.dto.CrearUsuarioRequest;
+import com.tuempresa.sistema.cuentas.dto.RestablecerPasswordRequest;
 import com.tuempresa.sistema.cuentas.dto.UsuarioResponse;
 import io.quarkus.elytron.security.common.BcryptUtil;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -45,6 +46,19 @@ public class UsuarioService {
         usuario.actualizadoEn = ahora;
         usuario.persist();
 
+        return aRespuesta(usuario);
+    }
+
+    @Transactional
+    public UsuarioResponse restablecerPassword(Long id, RestablecerPasswordRequest solicitud) {
+        Usuario usuario = usuarios.findByIdOptional(id)
+                .orElseThrow(() -> Errores.notFound("El usuario no existe"));
+        if (usuario.rol.esPrincipal) {
+            throw Errores.forbidden("La contraseña del usuario principal no se puede restablecer desde aquí");
+        }
+
+        usuario.passwordHash = BcryptUtil.bcryptHash(solicitud.password());
+        usuario.actualizadoEn = Instant.now();
         return aRespuesta(usuario);
     }
 

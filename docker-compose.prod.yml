@@ -11,6 +11,7 @@ services:
   backend:
     environment:
       QUARKUS_PROFILE: prod
+      APP_AUTH_COOKIE_SECURE: "true"
 
   frontend:
     ports:

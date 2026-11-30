@@ -77,6 +77,7 @@ export interface DatosMerma {
 export interface LineaInventario {
   productoId: number;
   cantidad: number;
+  fechaVencimiento?: string | null;
   costo?: number | null;
 }
 

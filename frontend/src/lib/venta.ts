@@ -116,6 +116,11 @@ export function transferencia(total: number, efectivo: number): number {
   return redondear(total - efectivo);
 }
 
+export function efectivoDesdeTransferencia(total: number, monto: number): number {
+  if (!Number.isFinite(monto) || monto <= 0 || monto >= total) return 0;
+  return redondear(total - monto);
+}
+
 function consulta(parametros: FiltrosCatalogo): string {
   const pares = Object.entries(parametros)
     .filter(([, valor]) => valor !== null && valor !== undefined && valor !== "")

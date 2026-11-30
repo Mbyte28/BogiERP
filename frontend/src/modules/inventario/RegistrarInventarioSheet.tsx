@@ -16,6 +16,7 @@ import { Campo, ESTILO_CAMPO } from "./ProductoForm";
 interface LineaBorrador {
   producto: ItemCatalogo;
   cantidad: string;
+  fechaVencimiento: string;
   costo: string;
 }
 
@@ -62,13 +63,17 @@ export function RegistrarInventarioSheet({
     setLineas((actuales) =>
       actuales.some((linea) => linea.producto.id === producto.id)
         ? actuales
-        : [...actuales, { producto, cantidad: "", costo: "" }],
+         : [...actuales, { producto, cantidad: "", fechaVencimiento: "", costo: "" }],
     );
     setMensaje(null);
     setConfirmado(false);
   }
 
-  function cambiarCampo(id: number, campo: "cantidad" | "costo", valor: string) {
+  function cambiarCampo(
+    id: number,
+    campo: "cantidad" | "fechaVencimiento" | "costo",
+    valor: string,
+  ) {
     setLineas((actuales) =>
       actuales.map((linea) =>
         linea.producto.id === id ? { ...linea, [campo]: valor } : linea,
@@ -115,7 +120,13 @@ export function RegistrarInventarioSheet({
           return;
         }
       }
-      items.push({ productoId: linea.producto.id, cantidad: numero, costo });
+      const item: LineaInventario = {
+        productoId: linea.producto.id,
+        cantidad: numero,
+        costo,
+      };
+      if (linea.fechaVencimiento) item.fechaVencimiento = linea.fechaVencimiento;
+      items.push(item);
     }
     registro.mutate(items);
   }
@@ -172,18 +183,41 @@ export function RegistrarInventarioSheet({
                         <X />
                       </Button>
                     </div>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div className="mt-3 grid gap-3 sm:grid-cols-3">
                       <Campo id={`cantidad-${linea.producto.id}`} label="Cantidad a ingresar">
                         <input
                           id={`cantidad-${linea.producto.id}`}
                           aria-label={`Cantidad a ingresar de ${linea.producto.nombre}`}
                           type="number"
+                          min="0"
+                          step={linea.producto.tipoVenta === "KILO" ? "0.001" : "1"}
                           inputMode="decimal"
                           value={linea.cantidad}
                           onChange={(evento) =>
-                            cambiarCampo(linea.producto.id, "cantidad", evento.target.value)
+                             cambiarCampo(
+                               linea.producto.id,
+                               "cantidad",
+                               linea.producto.tipoVenta === "UNIDAD" && /[.,]/.test(evento.target.value)
+                                 ? linea.cantidad
+                                 : evento.target.value,
+                             )
                           }
                           placeholder={unidad(linea.producto)}
+                          className={ESTILO_CAMPO}
+                        />
+                      </Campo>
+                      <Campo
+                        id={`vencimiento-${linea.producto.id}`}
+                        label="Fecha de vencimiento (opcional)"
+                      >
+                        <input
+                          id={`vencimiento-${linea.producto.id}`}
+                          aria-label={`Fecha de vencimiento de ${linea.producto.nombre}`}
+                          type="date"
+                          value={linea.fechaVencimiento}
+                          onChange={(evento) =>
+                            cambiarCampo(linea.producto.id, "fechaVencimiento", evento.target.value)
+                          }
                           className={ESTILO_CAMPO}
                         />
                       </Campo>

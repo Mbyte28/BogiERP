@@ -45,7 +45,7 @@ export const MODULOS: readonly Modulo[] = [
     nombre: "Ventas",
     nombreCorto: "Venta",
     ruta: "/venta",
-    descripcion: "Catálogo de productos, ticket y cobro en efectivo o transferencia",
+    descripcion: "Catalogo de productos, ticket y cobros",
     icono: ShoppingCart,
   },
   {

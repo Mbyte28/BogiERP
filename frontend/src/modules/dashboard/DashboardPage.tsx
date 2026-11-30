@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Settings2 } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -7,8 +8,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -17,7 +16,9 @@ import {
   YAxis,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import {
   dashboardApi,
   finDeMes,
@@ -27,7 +28,6 @@ import {
   type VentaMensual,
 } from "@/lib/dashboard";
 import { cantidad, dinero, urlImagen } from "@/lib/inventario";
-import { cn } from "@/lib/utils";
 import { IconoCategoria } from "@/modules/inventario/IconoCategoria";
 
 const COLORES = ["#ac59db", "#6ecaba", "#e9b974", "#f08b7f", "#3182c4"];
@@ -47,6 +47,29 @@ const MESES = [
 ];
 
 const ANIO_ACTUAL = new Date().getFullYear();
+
+const OPCIONES_PERIODO = [
+  { valor: "meses:1", etiqueta: "Mes" },
+  { valor: "meses:2", etiqueta: "2 meses" },
+  { valor: "meses:3", etiqueta: "3 meses" },
+  { valor: "meses:4", etiqueta: "4 meses" },
+  { valor: "meses:6", etiqueta: "6 meses" },
+  { valor: "meses:12", etiqueta: "12 meses" },
+  { valor: "anio", etiqueta: "Año" },
+] as const;
+const OPCIONES_INICIALES = ["meses:1", "meses:3", "meses:6", "anio"];
+
+function opcionesGuardadas(): string[] {
+  try {
+    const guardadas = JSON.parse(localStorage.getItem("dashboard-periodos") ?? "null");
+    if (Array.isArray(guardadas) && guardadas.length > 0 && guardadas.every((valor) =>
+      OPCIONES_PERIODO.some((opcion) => opcion.valor === valor),
+    )) return guardadas;
+  } catch {
+    // Usa la configuración inicial si el almacenamiento no está disponible.
+  }
+  return OPCIONES_INICIALES;
+}
 
 function parsearPeriodo(valor: string): { periodo: PeriodoDashboard; cantidad: number } {
   const [periodo, numero] = valor.split(":");
@@ -82,59 +105,33 @@ function formatoTooltip(valor: unknown): string {
   return dinero(Array.isArray(valor) ? valor[0] : valor);
 }
 
-function Sparkline({ valores, color }: { valores: unknown[]; color: string }) {
-  const datos = valores.map((valor, indice) => ({ indice, valor: numero(valor) }));
-  if (!datos.length) return <div className="h-10 w-20 shrink-0" aria-hidden="true" />;
-  return (
-    <div className="h-10 w-20 shrink-0" aria-hidden="true">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={datos} margin={{ top: 3, right: 0, bottom: 0, left: 0 }}>
-          <Area
-            type="monotone"
-            dataKey="valor"
-            stroke={color}
-            fill={color}
-            fillOpacity={0.18}
-            strokeWidth={2}
-            dot={false}
-            isAnimationActive={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
 function Kpi({
   etiqueta,
   valor,
   nota,
-  color,
-  serie,
+  valorClassName = "text-ink",
 }: {
   etiqueta: string;
   valor: string;
   nota: string;
-  color: string;
-  serie: unknown[];
+  valorClassName?: string;
 }) {
   return (
     <Card className="min-w-0">
-      <CardContent className="flex items-center justify-between gap-2 pt-5">
+      <CardContent className="pt-5">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{etiqueta}</p>
-          <p className="mt-2 truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
+          <p className={`mt-2 truncate text-xl font-bold tracking-tight sm:text-2xl ${valorClassName}`}>
             {valor}
           </p>
           <p className="mt-1 truncate text-xs text-ink-soft">{nota}</p>
         </div>
-        <Sparkline valores={serie} color={color} />
       </CardContent>
     </Card>
   );
 }
 
-function Miniatura({ producto }: { producto: ProductoDestacado }) {
+function Miniatura({ producto }: { producto: Pick<ProductoDestacado, "imagen" | "categoriaIcono"> }) {
   const url = urlImagen(producto.imagen);
   if (url) {
     return (
@@ -164,7 +161,7 @@ function FilaProducto({ producto }: { producto: ProductoDestacado }) {
           {cantidad(producto.cantidad)} {unidad} · {dinero(producto.ventas)}
         </p>
       </div>
-      <span className="shrink-0 text-sm font-bold text-primary-600">
+      <span className="shrink-0 text-sm font-bold text-[#3d8f83]">
         {dinero(producto.ganancia)}
       </span>
     </li>
@@ -172,13 +169,40 @@ function FilaProducto({ producto }: { producto: ProductoDestacado }) {
 }
 
 export default function DashboardPage() {
-  const [opcion, setOpcion] = useState("meses:6");
+  const [opcion, setOpcion] = useState("meses:1");
+  const [periodosActivos, setPeriodosActivos] = useState(opcionesGuardadas);
+  const [periodosEditados, setPeriodosEditados] = useState(OPCIONES_INICIALES);
+  const [configuracionAbierta, setConfiguracionAbierta] = useState(false);
+  const [anioSeleccionado, setAnioSeleccionado] = useState(ANIO_ACTUAL);
+  const [anioEditado, setAnioEditado] = useState(String(ANIO_ACTUAL));
   const [mesSeleccionado, setMesSeleccionado] = useState<string | null>(null);
+  const [mesEnfocado, setMesEnfocado] = useState<string | null>(null);
   const { periodo, cantidad: valorPeriodo } = parsearPeriodo(opcion);
 
+  const referencia = useQuery({
+    queryKey: ["dashboard", "periodo"],
+    queryFn: dashboardApi.periodo,
+  });
+  const ultimoMesCerrado = referencia.data?.ultimoMesCerrado ?? null;
+
+  useEffect(() => {
+    if (ultimoMesCerrado) setAnioSeleccionado(Number(ultimoMesCerrado.slice(0, 4)));
+  }, [ultimoMesCerrado]);
+
+  const finPeriodo = periodo === "anio"
+    ? undefined
+    : ultimoMesCerrado && anioSeleccionado === Number(ultimoMesCerrado.slice(0, 4))
+      ? ultimoMesCerrado
+      : `${anioSeleccionado}-12`;
+
   const mensuales = useQuery({
-    queryKey: ["dashboard", "mensuales", periodo, valorPeriodo],
-    queryFn: () => dashboardApi.ventasMensuales(periodo, valorPeriodo),
+    queryKey: ["dashboard", "mensuales", periodo, valorPeriodo, anioSeleccionado, finPeriodo],
+    queryFn: () => dashboardApi.ventasMensuales(
+      periodo,
+      periodo === "anio" ? anioSeleccionado : valorPeriodo,
+      finPeriodo,
+    ),
+    enabled: referencia.isSuccess,
   });
   const serie = mensuales.data ?? [];
   const ultimoMes = serie.at(-1)?.mes ?? null;
@@ -214,24 +238,55 @@ export default function DashboardPage() {
     enabled: rankingHabilitado,
     placeholderData: keepPreviousData,
   });
+  const mermasRanking = useQuery({
+    queryKey: ["dashboard", "mermas", desdeRanking, hastaRanking],
+    queryFn: () => dashboardApi.topMermas(desdeRanking as string, hastaRanking as string),
+    enabled: rankingHabilitado,
+    placeholderData: keepPreviousData,
+  });
 
   const resumenMes = detalle.data?.resumen;
   const masVendidos = masVendidosRanking.data ?? [];
   const menos = menosVendidos.data ?? [];
-  const porDia = detalle.data?.porDia ?? [];
-  const dona = masVendidos.slice(0, 5).map((producto, indice) => ({
+  const mermas = mermasRanking.data ?? [];
+  const dona = mermas.slice(0, 5).map((producto, indice) => ({
     ...producto,
-    valor: numero(producto.cantidad),
+    valor: numero(producto.merma),
     color: COLORES[indice % COLORES.length],
   }));
   const etiquetaRanking = mesSeleccionado
     ? etiquetaMesCompleta(mesSeleccionado)
-    : periodo === "anio"
-      ? `año ${ANIO_ACTUAL}`
-      : `últimos ${valorPeriodo} meses`;
+      : periodo === "anio"
+        ? `año ${anioSeleccionado}`
+        : valorPeriodo === 1 ? "último mes" : `últimos ${valorPeriodo} meses`;
 
   const error =
-    mensuales.error ?? resumen.error ?? detalle.error ?? masVendidosRanking.error ?? menosVendidos.error ?? null;
+    referencia.error ?? mensuales.error ?? resumen.error ?? detalle.error ?? masVendidosRanking.error ?? menosVendidos.error ?? mermasRanking.error ?? null;
+
+  function abrirConfiguracion() {
+    setPeriodosEditados(periodosActivos);
+    setAnioEditado(String(anioSeleccionado));
+    setConfiguracionAbierta(true);
+  }
+
+  function guardarConfiguracion() {
+    const seleccionados = periodosEditados.length ? periodosEditados : ["meses:1"];
+    setPeriodosActivos(seleccionados);
+    localStorage.setItem("dashboard-periodos", JSON.stringify(seleccionados));
+    const anio = Number(anioEditado);
+    if (Number.isInteger(anio) && anio >= 2000 && anio <= 2100) setAnioSeleccionado(anio);
+    if (!seleccionados.includes(opcion)) {
+      setOpcion(seleccionados[0]);
+      setMesSeleccionado(null);
+    }
+    setConfiguracionAbierta(false);
+  }
+
+  function alternarPeriodo(valor: string) {
+    setPeriodosEditados((actuales) => actuales.includes(valor)
+      ? actuales.filter((actual) => actual !== valor)
+      : [...actuales, valor]);
+  }
 
   function seleccionarMes(mes: string | undefined) {
     if (mes) setMesSeleccionado(mes);
@@ -239,14 +294,21 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">Dashboard</h2>
-          <p className="mt-1 text-sm text-ink-soft">
-            Ventas, ganancia, merma y productos destacados de la tienda. Se actualiza automáticamente.
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-ink-soft">
+          Acumulado del periodo ({resumen.data?.desde ?? desde} al {resumen.data?.hasta ?? hasta}).
+        </p>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={abrirConfiguracion}
+            aria-label="Configurar periodos"
+            title="Configurar periodos"
+          >
+            <Settings2 />
+          </Button>
           <Select
             ariaLabel="Periodo"
             className="w-full sm:w-44"
@@ -255,26 +317,80 @@ export default function DashboardPage() {
               setOpcion(valor);
               setMesSeleccionado(null);
             }}
-            opciones={[
-              { valor: "meses:6", etiqueta: "Últimos 6 meses" },
-              { valor: "meses:12", etiqueta: "Últimos 12 meses" },
-              { valor: `anio:${ANIO_ACTUAL}`, etiqueta: `Año ${ANIO_ACTUAL}` },
-            ]}
+            opciones={periodosActivos.map((valor) => {
+              const opcionPeriodo = OPCIONES_PERIODO.find((item) => item.valor === valor);
+              return {
+                valor,
+                etiqueta: valor === "anio" ? `Año ${anioSeleccionado}` : opcionPeriodo?.etiqueta ?? valor,
+              };
+            })}
           />
-          <Select
-            ariaLabel="Mes"
-            className="w-full sm:w-44"
-            value={mesActivo ?? ""}
-            disabled={!serie.length}
-            onChange={setMesSeleccionado}
-            placeholder="Selecciona un mes"
-            opciones={serie.map((punto) => ({
-              valor: punto.mes,
-              etiqueta: etiquetaMesCompleta(punto.mes),
-            }))}
-          />
+          {periodo === "meses" && valorPeriodo === 1 && (
+            <>
+              {mesActivo && (
+                <span className="order-3 text-sm font-semibold text-ink-soft">{mesActivo.slice(0, 4)}</span>
+              )}
+              <Select
+                ariaLabel="Mes"
+                className="w-full sm:w-44"
+                value={mesActivo ?? ""}
+                disabled={!serie.length}
+                onChange={setMesSeleccionado}
+                placeholder="Selecciona un mes"
+                opciones={serie.map((punto) => ({
+                  valor: punto.mes,
+                  etiqueta: MESES[Number(punto.mes.split("-")[1]) - 1] ?? punto.mes,
+                }))}
+              />
+            </>
+          )}
         </div>
       </div>
+
+      <Sheet open={configuracionAbierta} onOpenChange={setConfiguracionAbierta}>
+        <SheetContent
+          side="bottom"
+          title="Configurar periodos"
+          className="sm:inset-y-0 sm:bottom-auto sm:left-auto sm:right-0 sm:h-dvh sm:max-h-none sm:w-[min(100%,28rem)] sm:rounded-l-3xl sm:rounded-t-none"
+        >
+          <div className="flex min-h-0 flex-1 flex-col gap-5">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight text-ink">Periodos del dashboard</h2>
+              <p className="mt-1 text-sm text-ink-soft">
+                Elige los lapsos que aparecerán en el selector principal.
+              </p>
+            </div>
+            <label htmlFor="dashboard-anio" className="grid gap-2 text-xs font-semibold text-ink">
+              Año para consultar
+              <input
+                id="dashboard-anio"
+                type="number"
+                min="2000"
+                max="2100"
+                value={anioEditado}
+                onChange={(evento) => setAnioEditado(evento.target.value)}
+                className="h-11 rounded-field border border-line bg-app px-3 text-sm font-normal text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+              />
+            </label>
+            <div className="grid gap-2">
+              {OPCIONES_PERIODO.map((item) => (
+                <label key={item.valor} className="flex min-h-11 items-center gap-3 rounded-field border border-line px-3 text-sm font-semibold text-ink">
+                  <input
+                    type="checkbox"
+                    checked={periodosEditados.includes(item.valor)}
+                    onChange={() => alternarPeriodo(item.valor)}
+                    className="size-4 accent-primary-600"
+                  />
+                  {item.valor === "anio" ? `Año ${anioEditado || anioSeleccionado}` : item.etiqueta}
+                </label>
+              ))}
+            </div>
+            <Button type="button" className="mt-auto w-full" onClick={guardarConfiguracion}>
+              Guardar periodos
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {error && (
         <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
@@ -295,37 +411,26 @@ export default function DashboardPage() {
               etiqueta="Ventas del mes"
               valor={dinero(resumenMes?.ventas)}
               nota="Total facturado"
-              color="#ac59db"
-              serie={serie.map((punto) => punto.ventas)}
+              valorClassName="text-[#3d8f83]"
             />
             <Kpi
               etiqueta="Ganancia neta"
               valor={dinero(resumenMes?.gananciaNeta)}
               nota={`Bruta ${dinero(resumenMes?.ganancia)}`}
-              color="#34d396"
-              serie={serie.map((punto) => punto.gananciaNeta)}
+              valorClassName="text-[#3d8f83]"
             />
             <Kpi
-              etiqueta="Vendido"
-              valor={`${cantidad(resumenMes?.unidades)} uni`}
-              nota={`${cantidad(resumenMes?.kilos)} kg vendidos`}
-              color="#3182c4"
-              serie={serie.map((punto) => punto.unidades)}
+              etiqueta="Cantidad de ventas"
+              valor={String(resumenMes?.ventasCantidad ?? 0)}
+              nota="Ventas registradas"
             />
             <Kpi
               etiqueta="Merma"
               valor={dinero(resumenMes?.merma)}
               nota={`${resumenMes?.itemsSinCosto ?? 0} ítems sin costo`}
-              color="#f08b7f"
-              serie={serie.map((punto) => punto.merma)}
+              valorClassName="text-[#c75f53]"
             />
           </div>
-
-          <p className="text-xs text-ink-soft">
-            Acumulado del periodo ({resumen.data?.desde ?? desde} al{" "}
-            {resumen.data?.hasta ?? hasta}): <strong>{dinero(resumen.data?.ventas)}</strong> en
-            ventas y <strong>{dinero(resumen.data?.gananciaNeta)}</strong> de ganancia neta.
-          </p>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
@@ -388,8 +493,8 @@ export default function DashboardPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Productos más vendidos</CardTitle>
-                <p className="text-sm text-ink-soft">Distribución por cantidad del periodo.</p>
+                <CardTitle>Productos con más merma</CardTitle>
+                <p className="text-sm text-ink-soft">Pérdida por merma del periodo.</p>
               </CardHeader>
               <CardContent>
                 {dona.length ? (
@@ -410,19 +515,25 @@ export default function DashboardPage() {
                               <Cell key={producto.productoId} fill={producto.color} />
                             ))}
                           </Pie>
-                          <Tooltip
-                            formatter={(valor) =>
-                              `${cantidad(numero(valor))} ${formatoTooltip(valor)}`
-                            }
-                          />
+                           <Tooltip
+                             formatter={(valor) => dinero(numero(valor))}
+                             contentStyle={{
+                               backgroundColor: "#ffffff",
+                               border: "1px solid #e2e6eb",
+                               borderRadius: "12px",
+                               boxShadow: "0 8px 24px rgba(31, 35, 43, 0.14)",
+                               opacity: 1,
+                             }}
+                             itemStyle={{ color: "#c75f53", fontWeight: 700 }}
+                           />
                         </PieChart>
                       </ResponsiveContainer>
                       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                         <span className="text-xs font-semibold uppercase text-ink-soft">
                           Top {dona.length}
                         </span>
-                        <span className="text-lg font-bold text-ink">
-                          {cantidad(dona.reduce((total, producto) => total + producto.valor, 0))}
+                        <span className="text-lg font-bold text-[#c75f53]">
+                           {dinero(dona.reduce((total, producto) => total + producto.valor, 0))}
                         </span>
                       </div>
                     </div>
@@ -437,7 +548,7 @@ export default function DashboardPage() {
                           <span className="min-w-0 flex-1 truncate text-ink-soft">
                             {producto.nombre}
                           </span>
-                          <span className="font-bold text-ink">{cantidad(producto.valor)}</span>
+                            <span className="font-bold text-[#c75f53]">{dinero(producto.valor)}</span>
                         </li>
                       ))}
                     </ul>
@@ -477,13 +588,22 @@ export default function DashboardPage() {
                       axisLine={false}
                       tickLine={false}
                     />
-                    <Tooltip formatter={formatoTooltip} labelFormatter={(valor) => etiquetaMes(String(valor))} />
+                      <Tooltip
+                        cursor={false}
+                        formatter={formatoTooltip}
+                        labelFormatter={(valor) => etiquetaMes(String(valor))}
+                      />
                     <Bar
                       dataKey="ventas"
                       name="Ventas"
                       radius={[10, 10, 0, 0]}
-                      cursor="pointer"
+                      cursor="transparent"
                       isAnimationActive={false}
+                      onMouseEnter={(dato: unknown) => {
+                        const fila = dato as { payload?: VentaMensual } | null;
+                        setMesEnfocado(fila?.payload?.mes ?? null);
+                      }}
+                      onMouseLeave={() => setMesEnfocado(null)}
                       onClick={(dato: unknown) => {
                         const fila = dato as { payload?: VentaMensual } | null;
                         seleccionarMes(fila?.payload?.mes);
@@ -492,7 +612,7 @@ export default function DashboardPage() {
                       {serie.map((punto) => (
                         <Cell
                           key={punto.mes}
-                          fill={punto.mes === mesActivo ? "#8e3fbf" : "#d9bce9"}
+                          fill={punto.mes === mesEnfocado ? "#8e3fbf" : "#d9bce9"}
                         />
                       ))}
                     </Bar>
@@ -502,76 +622,7 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  {mesActivo ? `Detalle de ${etiquetaMesCompleta(mesActivo)}` : "Detalle del mes"}
-                </CardTitle>
-                <p className="text-sm text-ink-soft">Ventas, ganancia y merma por día.</p>
-              </CardHeader>
-              <CardContent>
-                {detalle.isPending ? (
-                  <p className="py-12 text-center text-sm text-ink-soft">Cargando detalle…</p>
-                ) : porDia.length ? (
-                  <div className="h-56 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={porDia} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                        <CartesianGrid stroke="#e2e6eb" strokeDasharray="4 4" vertical={false} />
-                        <XAxis
-                          dataKey="dia"
-                          tickFormatter={(valor: string) => valor.slice(8)}
-                          tick={{ fontSize: 11, fill: "#7a8190" }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <YAxis
-                          width={44}
-                          tickFormatter={formatoEje}
-                          tick={{ fontSize: 11, fill: "#7a8190" }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Tooltip formatter={formatoTooltip} />
-                        <Line
-                          type="monotone"
-                          dataKey="ventas"
-                          name="Ventas"
-                          stroke="#ac59db"
-                          strokeWidth={2.5}
-                          dot={false}
-                          isAnimationActive={false}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="ganancia"
-                          name="Ganancia"
-                          stroke="#34d396"
-                          strokeWidth={2}
-                          dot={false}
-                          isAnimationActive={false}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="merma"
-                          name="Merma"
-                          stroke="#f08b7f"
-                          strokeWidth={2}
-                          dot={false}
-                          isAnimationActive={false}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                ) : (
-                  <p className="py-12 text-center text-sm text-ink-soft">
-                    Sin movimientos en este mes.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Card className="min-w-0">
                 <CardHeader className="pb-2">
                   <CardTitle>Más vendidos</CardTitle>
@@ -612,12 +663,8 @@ export default function DashboardPage() {
                   )}
                 </CardContent>
               </Card>
-            </div>
           </div>
 
-          <p className={cn("text-xs text-ink-soft")}>
-            Las cifras usan los precios y costos guardados al momento de cada venta o envío.
-          </p>
         </>
       )}
     </div>

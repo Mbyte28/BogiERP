@@ -30,7 +30,13 @@ import { fechaHora } from "@/lib/fechas";
 import { cantidad, dinero } from "@/lib/inventario";
 import { REFRESCO_RAPIDO } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { pagoValido, type MedioTransferencia, type MetodoPago } from "@/lib/venta";
+import {
+  efectivoDesdeTransferencia,
+  pagoValido,
+  transferencia as calcularTransferencia,
+  type MedioTransferencia,
+  type MetodoPago,
+} from "@/lib/venta";
 
 const ESTILO_CAMPO =
   "h-11 w-full rounded-field border border-line bg-app px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40";
@@ -38,6 +44,7 @@ const ESTILO_CAMPO =
 type Hoja =
   | { tipo: "envios"; departamento: Departamento }
   | { tipo: "deudas" };
+type PeriodoEnvios = "dia" | "semana" | "mes";
 
 type CuadroDatos = {
   clave: number;
@@ -78,10 +85,13 @@ function Cuadro({ datos }: { datos: CuadroDatos }) {
       )}
     >
       <Icono size={30} strokeWidth={1.6} aria-hidden="true" className="text-primary-500" />
-      <span
-        aria-hidden="true"
-        className={cn("size-2.5 rounded-full", datos.conDeuda ? "bg-danger" : "bg-success-strong")}
-      />
+        <span
+          aria-hidden="true"
+          className={cn(
+    "h-3 w-3 rounded-full",
+            datos.conDeuda ? "bg-danger" : "bg-success-strong",
+          )}
+        />
       <span className="text-sm font-bold text-ink">{datos.titulo}</span>
       <span className="text-xs text-ink-soft">{datos.subtitulo}</span>
       <span
@@ -142,6 +152,8 @@ export default function ClientesPage() {
   const [metodoPago, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
   const [recibido, setRecibido] = useState("");
   const [efectivo, setEfectivo] = useState("");
+  const [transferencia, setTransferencia] = useState("");
+  const [periodoEnvios, setPeriodoEnvios] = useState<PeriodoEnvios>("mes");
   const [elegirMedio, setElegirMedio] = useState(false);
 
   const [torresTexto, setTorresTexto] = useState("1");
@@ -153,6 +165,7 @@ export default function ClientesPage() {
   const [editarTorres, setEditarTorres] = useState("1");
   const [editarPisos, setEditarPisos] = useState("1");
   const [editarDeptos, setEditarDeptos] = useState("1");
+  const [confirmarEdicion, setConfirmarEdicion] = useState(false);
   const [errorEdicion, setErrorEdicion] = useState<string | null>(null);
   const [bloqueo, setBloqueo] = useState<string | null>(null);
 
@@ -196,8 +209,8 @@ export default function ClientesPage() {
 
   const nivel: NivelDeuda = piso !== null ? "piso" : torre !== null ? "torre" : "edificio";
   const deudas = useQuery({
-    queryKey: ["clientes", "deudas", nivel, torre, piso],
-    queryFn: () => clientesApi.deudas(nivel, torre ?? undefined, piso ?? undefined),
+    queryKey: ["clientes", "deudas", nivel, torre, piso, periodoEnvios],
+    queryFn: () => clientesApi.deudas(nivel, torre ?? undefined, piso ?? undefined, periodoEnvios),
     enabled: configurado && hoja?.tipo === "deudas",
   });
 
@@ -231,6 +244,7 @@ export default function ClientesPage() {
     mutationFn: clientesApi.reconfigurar,
     onSuccess: async () => {
       setEditando(false);
+      setConfirmarEdicion(false);
       setErrorEdicion(null);
       setBloqueo(null);
       setTorre(null);
@@ -239,6 +253,7 @@ export default function ClientesPage() {
       await queryClient.invalidateQueries({ queryKey: ["clientes"] });
     },
     onError: (error) => {
+      setConfirmarEdicion(false);
       const mensaje = mensajeDe(error, "No se pudo actualizar la estructura del edificio.");
       setErrorEdicion(mensaje);
       if (error instanceof ApiError && error.status === 409) setBloqueo(mensaje);
@@ -253,6 +268,7 @@ export default function ClientesPage() {
       setElegirMedio(false);
       setRecibido("");
       setEfectivo("");
+      setTransferencia("");
       setErrorAccion(null);
       setAviso("Envío pagado y venta registrada.");
       await Promise.all([
@@ -276,6 +292,21 @@ export default function ClientesPage() {
   });
 
   const totalPago = Number(envioPagando?.subtotal ?? 0);
+
+  function alCambiarEfectivo(valor: string) {
+    setEfectivo(valor);
+    setTransferencia(
+      valor === "" ? "" : String(calcularTransferencia(totalPago, Number(valor))),
+    );
+  }
+
+  function alCambiarTransferencia(valor: string) {
+    setTransferencia(valor);
+    setEfectivo(
+      valor === "" ? "" : String(efectivoDesdeTransferencia(totalPago, Number(valor))),
+    );
+  }
+
   const puedePagar =
     envioPagando !== null &&
     cajaAbierta &&
@@ -288,6 +319,7 @@ export default function ClientesPage() {
     setMetodoPago("EFECTIVO");
     setRecibido("");
     setEfectivo("");
+    setTransferencia("");
     setElegirMedio(false);
   }
 
@@ -355,6 +387,7 @@ export default function ClientesPage() {
     setEditarDeptos(String(config.data?.deptosPorPiso ?? 1));
     setErrorEdicion(null);
     setBloqueo(null);
+    setConfirmarEdicion(false);
     setEditando(true);
   }
 
@@ -373,6 +406,11 @@ export default function ClientesPage() {
     }
     setErrorEdicion(null);
     setBloqueo(null);
+    setConfirmarEdicion(true);
+  }
+
+  function confirmarCambiosEdicion() {
+    const valores = [Number(editarTorres), Number(editarPisos), Number(editarDeptos)];
     reconfigurar.mutate({
       torres: valores[0],
       pisosPorTorre: valores[1],
@@ -532,6 +570,11 @@ export default function ClientesPage() {
 
   const nivelActual = torre === null ? torres : piso === null ? pisos : departamentos;
   const items = cuadros();
+  const totalDepartamentosNivel = piso !== null
+    ? (departamentos.data?.length ?? 0)
+    : torre !== null
+      ? (pisos.data?.reduce((total, item) => total + item.departamentos, 0) ?? 0)
+      : (config.data?.totalDepartamentos ?? 0);
   const titulo = piso !== null
     ? `Torre ${torre} · Piso ${piso}`
     : torre !== null
@@ -546,12 +589,12 @@ export default function ClientesPage() {
             <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">{titulo}</h2>
           )}
           <p className="mt-1 text-sm text-ink-soft">
-            {config.data?.totalDepartamentos} departamentos.
+             {totalDepartamentosNivel} departamentos.
           </p>
         </div>
-        <Button type="button" aria-label="Editar sistema de torres" onClick={abrirEditor}>
-          <Settings2 />
-          Editar sistema de torres
+           <Button type="button" size="sm" aria-label="Sistema de torres" onClick={abrirEditor}>
+            <Settings2 />
+            Sistema de torres
         </Button>
       </div>
 
@@ -565,9 +608,16 @@ export default function ClientesPage() {
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <CardTitle>{piso !== null ? "Departamentos" : torre !== null ? "Pisos" : "Torres"}</CardTitle>
-            <p className="text-sm text-ink-soft">
-              Coral indica envíos activos; menta significa que está al día.
-            </p>
+             <div className="flex flex-wrap items-center gap-4 text-xs text-ink-soft">
+               <span className="inline-flex items-center gap-2">
+                 <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-danger" />
+                 Envío activo
+               </span>
+               <span className="inline-flex items-center gap-2">
+                 <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-success-strong" />
+                 Departamento al día
+               </span>
+             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {torre !== null && (
@@ -633,17 +683,17 @@ export default function ClientesPage() {
         {hoja && (
           <SheetContent
             side="bottom"
-            title={hoja.tipo === "deudas" ? "Revisar envíos" : hoja.departamento.etiqueta}
+             title={hoja.tipo === "deudas" ? "Historial de envíos" : hoja.departamento.etiqueta}
             className="overflow-y-auto"
           >
             <div className="mb-4 pr-10">
               <h3 className="text-lg font-bold tracking-tight text-ink">
-                {hoja.tipo === "deudas" ? "Envíos activos" : hoja.departamento.etiqueta}
+                 {hoja.tipo === "deudas" ? "Historial de envíos" : hoja.departamento.etiqueta}
               </h3>
               <p className="mt-1 text-sm text-ink-soft">
-                {hoja.tipo === "deudas"
-                  ? `Agrupados por ${nivel === "edificio" ? "torre" : nivel === "torre" ? "piso" : "departamento"}.`
-                  : hoja.departamento.etiqueta}
+                 {hoja.tipo === "deudas"
+                   ? `Agrupados por ${nivel === "edificio" ? "torre" : nivel === "torre" ? "piso" : "departamento"}.`
+                   : null}
               </p>
             </div>
 
@@ -695,9 +745,27 @@ export default function ClientesPage() {
               </div>
             )}
 
-            {hoja.tipo === "deudas" && (
-              <div className="space-y-4">
-                {deudas.error && (
+             {hoja.tipo === "deudas" && (
+               <div className="space-y-4">
+                 <div>
+                   <p className="mb-2 text-xs font-semibold uppercase text-ink-soft">Periodo</p>
+                   <div role="group" aria-label="Periodo de envíos" className="flex gap-2 rounded-full bg-app p-1">
+                     {(["dia", "semana", "mes"] as const).map((periodo) => (
+                       <button
+                         key={periodo}
+                         type="button"
+                         aria-pressed={periodoEnvios === periodo}
+                         onClick={() => setPeriodoEnvios(periodo)}
+                         className={`min-h-11 flex-1 rounded-full px-3 text-xs font-semibold capitalize transition-colors ${
+                           periodoEnvios === periodo ? "bg-primary-500 text-white" : "text-ink-soft hover:bg-surface"
+                         }`}
+                       >
+                         {periodo}
+                       </button>
+                     ))}
+                   </div>
+                 </div>
+                 {deudas.error && (
                   <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
                     {mensajeDe(deudas.error, "No se pudo cargar los envíos.")}
                   </p>
@@ -713,7 +781,7 @@ export default function ClientesPage() {
                           <span className="text-sm font-bold text-[#c75f53]">{dinero(grupo.total)}</span>
                         </div>
                         <p className="mt-1 text-xs text-ink-soft">
-                          {grupo.cantidad} {grupo.cantidad === 1 ? "envío activo" : "envíos activos"}
+                           {grupo.cantidad} {grupo.cantidad === 1 ? "envío" : "envíos"}
                         </p>
                         <div className="mt-3 space-y-3">
                           {grupo.departamentos.map((departamento) => (
@@ -756,9 +824,6 @@ export default function ClientesPage() {
                 {envioPagando.tipoVenta === "KILO" ? "kg" : "uni"} ·{" "}
                 {dinero(envioPagando.subtotal)}
               </p>
-              <p className="mt-1 text-xs text-ink-soft">
-                Se registrará una venta finalizada con este cobro.
-              </p>
             </div>
             <FormaPago
               idBase="pago-envio"
@@ -768,7 +833,9 @@ export default function ClientesPage() {
               recibido={recibido}
               onRecibido={setRecibido}
               efectivo={efectivo}
-              onEfectivo={setEfectivo}
+              onEfectivo={alCambiarEfectivo}
+              transferencia={transferencia}
+              onTransferencia={alCambiarTransferencia}
               cajaAbierta={cajaAbierta}
               pendiente={pagar.isPending}
               puedeFinalizar={puedePagar}
@@ -791,10 +858,11 @@ export default function ClientesPage() {
         open={editando}
         onOpenChange={(abierto) => {
           setEditando(abierto);
-          if (!abierto) {
-            setErrorEdicion(null);
-            setBloqueo(null);
-          }
+           if (!abierto) {
+             setErrorEdicion(null);
+             setBloqueo(null);
+             setConfirmarEdicion(false);
+           }
         }}
       >
         {editando && (
@@ -852,13 +920,7 @@ export default function ClientesPage() {
                 />
               </div>
 
-              <p role="note" className="rounded-field bg-danger/10 p-4 text-xs leading-relaxed text-[#c75f53]">
-                Advertencia: toda venta o envío registrado en una torre, piso o departamento que sea
-                eliminado se eliminará de la caja, del registro de ventas y de las métricas del
-                dashboard. Esta acción no se puede deshacer.
-              </p>
-
-              {errorEdicion && (
+               {errorEdicion && (
                 <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
                   {errorEdicion}
                 </p>
@@ -891,6 +953,34 @@ export default function ClientesPage() {
               <Button type="button" className="mt-5 w-full" onClick={() => setBloqueo(null)}>
                 Entendido
               </Button>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {confirmarEdicion &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4">
+            <div
+              role="alertdialog"
+              aria-label="Confirmar cambios del sistema de torres"
+              className="w-full max-w-md rounded-3xl bg-surface p-6 shadow-card"
+            >
+              <AlertTriangle size={32} strokeWidth={1.6} aria-hidden="true" className="mx-auto text-[#c75f53]" />
+              <h3 className="mt-3 text-center text-lg font-bold text-ink">Confirmar cambios</h3>
+              <p className="mt-2 text-center text-sm leading-relaxed text-ink-soft">
+                Advertencia: toda venta o envío registrado en una torre, piso o departamento que sea
+                eliminado se eliminará de la caja, del registro de ventas y de las métricas del
+                dashboard. Esta acción no se puede deshacer.
+              </p>
+              <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" onClick={() => setConfirmarEdicion(false)}>
+                  Cancelar
+                </Button>
+                <Button type="button" onClick={confirmarCambiosEdicion} disabled={reconfigurar.isPending}>
+                  {reconfigurar.isPending ? "Guardando…" : "Confirmar cambios"}
+                </Button>
+              </div>
             </div>
           </div>,
           document.body,

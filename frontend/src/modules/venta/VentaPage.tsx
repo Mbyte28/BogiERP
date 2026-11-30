@@ -17,8 +17,10 @@ import { cajaApi } from "@/lib/caja";
 import { dinero } from "@/lib/inventario";
 import { REFRESCO_RAPIDO } from "@/lib/queryClient";
 import {
+  efectivoDesdeTransferencia,
   pagoValido,
   totalTicket,
+  transferencia as calcularTransferencia,
   ventaApi,
   type ItemCatalogo,
   type LineaTicket,
@@ -36,6 +38,7 @@ export default function VentaPage() {
   const [metodoPago, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
   const [recibido, setRecibido] = useState("");
   const [efectivo, setEfectivo] = useState("");
+  const [transferencia, setTransferencia] = useState("");
   const [ticketAbierto, setTicketAbierto] = useState(false);
   const [elegirMedio, setElegirMedio] = useState(false);
   const [ventaExitosa, setVentaExitosa] = useState<VentaResponse | null>(null);
@@ -56,6 +59,7 @@ export default function VentaPage() {
       setAvisoEnvio(null);
       setRecibido("");
       setEfectivo("");
+      setTransferencia("");
       setTicketAbierto(false);
       await Promise.all([
         cliente.invalidateQueries({ queryKey: ["catalogo"] }),
@@ -100,18 +104,34 @@ export default function VentaPage() {
   }
 
   function cambiarCantidad(id: number, valor: string) {
-    const numero = Number(valor);
+    const linea = lineas.find((actual) => actual.producto.id === id);
+    if (linea?.producto.tipoVenta === "UNIDAD" && /[.,]/.test(valor)) return;
+    const numero = valor.trim() === "" ? 0 : Number(valor);
     setLineas((actuales) =>
-      !Number.isFinite(numero) || numero <= 0
-        ? actuales.filter((linea) => linea.producto.id !== id)
+      !Number.isFinite(numero)
+        ? actuales
         : actuales.map((linea) =>
             linea.producto.id === id
               ? {
                   ...linea,
-                  cantidad: Math.min(Number(linea.producto.stock), numero),
+                  cantidad: Math.min(Number(linea.producto.stock), Math.max(0, numero)),
                 }
               : linea,
           ),
+    );
+  }
+
+  function alCambiarEfectivo(valor: string) {
+    setEfectivo(valor);
+    setTransferencia(
+      valor === "" ? "" : String(calcularTransferencia(total, Number(valor))),
+    );
+  }
+
+  function alCambiarTransferencia(valor: string) {
+    setTransferencia(valor);
+    setEfectivo(
+      valor === "" ? "" : String(efectivoDesdeTransferencia(total, Number(valor))),
     );
   }
 
@@ -164,7 +184,9 @@ export default function VentaPage() {
       recibido={recibido}
       onRecibido={setRecibido}
       efectivo={efectivo}
-      onEfectivo={setEfectivo}
+      onEfectivo={alCambiarEfectivo}
+      transferencia={transferencia}
+      onTransferencia={alCambiarTransferencia}
       cajaAbierta={cajaAbierta}
       puedeFinalizar={puedeFinalizar}
       pendiente={registrar.isPending}
@@ -189,7 +211,11 @@ export default function VentaPage() {
           </CardContent>
         </Card>
 
-        <div className="hidden lg:block lg:sticky lg:top-5">{ticket("escritorio")}</div>
+        <div className="hidden lg:sticky lg:top-24 lg:z-20 lg:block lg:h-fit lg:self-start lg:pr-1">
+          <div className="lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+            {ticket("escritorio")}
+          </div>
+        </div>
       </div>
 
       <div className="fixed inset-x-0 bottom-[60px] z-30 border-t border-line bg-surface px-4 py-3 shadow-card lg:hidden">
@@ -227,15 +253,15 @@ export default function VentaPage() {
         <SheetContent
           side="bottom"
           title="Venta registrada"
-          className="sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-1/2 sm:h-auto sm:w-[min(100%,420px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
+          className="p-4 sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-1/2 sm:h-auto sm:w-[min(100%,420px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
         >
           <div className="text-center">
-            <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-success/20 text-[#3d8f83]">
-              <CheckCircle2 />
+            <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-success/20 text-[#3d8f83]">
+              <CheckCircle2 size={20} />
             </span>
-            <h3 className="mt-4 text-lg font-bold text-ink">Venta registrada</h3>
+            <h3 className="mt-3 text-lg font-bold text-ink">Venta registrada</h3>
             <p className="mt-1 text-sm text-ink-soft">Total cobrado</p>
-            <p className="mt-2 text-3xl font-bold text-ink">
+            <p className="mt-1 text-3xl font-bold text-ink">
               {dinero(ventaExitosa?.total)}
             </p>
             {ventaExitosa && Number(ventaExitosa.vuelto) > 0 && (
@@ -244,13 +270,6 @@ export default function VentaPage() {
               </p>
             )}
           </div>
-          <Button
-            type="button"
-            className="mt-6 w-full"
-            onClick={() => setVentaExitosa(null)}
-          >
-            Nueva venta
-          </Button>
         </SheetContent>
       </Sheet>
 
@@ -277,6 +296,8 @@ interface TicketProps {
   onRecibido: (valor: string) => void;
   efectivo: string;
   onEfectivo: (valor: string) => void;
+  transferencia: string;
+  onTransferencia: (valor: string) => void;
   cajaAbierta: boolean;
   puedeFinalizar: boolean;
   pendiente: boolean;
@@ -298,6 +319,8 @@ function Ticket({
   onRecibido,
   efectivo,
   onEfectivo,
+  transferencia,
+  onTransferencia,
   cajaAbierta,
   puedeFinalizar,
   pendiente,
@@ -366,11 +389,11 @@ function Ticket({
                 </div>
                 <input
                   type="number"
-                  min="0.001"
+                  min="0"
                   max={linea.producto.stock}
-                  step={linea.producto.tipoVenta === "KILO" ? "0.001" : "1"}
+                   step="1"
                   aria-label={`Cantidad de ${linea.producto.nombre}`}
-                  value={linea.cantidad}
+                  value={String(linea.cantidad)}
                   onChange={(evento) =>
                     onCantidad(linea.producto.id, evento.target.value)
                   }
@@ -393,7 +416,7 @@ function Ticket({
           </ul>
         ) : (
           <p className="rounded-field bg-app py-6 text-center text-sm text-ink-soft">
-            Agrega productos del catálogo para empezar.
+            Agrega productos.
           </p>
         )}
 
@@ -411,6 +434,8 @@ function Ticket({
           onRecibido={onRecibido}
           efectivo={efectivo}
           onEfectivo={onEfectivo}
+          transferencia={transferencia}
+          onTransferencia={onTransferencia}
           cajaAbierta={cajaAbierta}
           pendiente={pendiente}
           puedeFinalizar={puedeFinalizar}

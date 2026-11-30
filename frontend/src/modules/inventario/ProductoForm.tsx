@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/select";
 import {
   costoPorKilo,
@@ -65,6 +66,10 @@ export function ProductoForm({
 
     if (!producto) {
       const stockNumerico = stock === "" ? 0 : Number(stock);
+      if (tipoVenta === "UNIDAD" && !Number.isInteger(stockNumerico)) {
+        setMensaje("El stock de un producto por unidad debe ser un número entero.");
+        return;
+      }
       datos.stock = stockNumerico;
       let costoGuardado: number | null = null;
       const costo = costoActual === "" ? null : Number(costoActual);
@@ -88,8 +93,8 @@ export function ProductoForm({
         <h2 className="text-xl font-bold tracking-tight text-ink">
           {producto ? "Editar producto" : "Nuevo producto"}
         </h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          Los precios están en soles. El costo es opcional; después se cambia al registrar
+           <p className="mt-1 text-sm text-ink-soft">
+           Los precios están en soles. El costo es opcional; se puede cambiar al registrar
           inventario.
         </p>
       </div>
@@ -185,9 +190,12 @@ export function ProductoForm({
             step={tipoVenta === "KILO" ? "0.001" : "1"}
             inputMode="decimal"
             value={stock}
-            readOnly={Boolean(producto)}
-            onChange={(evento) => setStock(evento.target.value)}
-            className={ESTILO_CAMPO}
+            disabled={Boolean(producto)}
+            onChange={(evento) => {
+              if (tipoVenta === "UNIDAD" && /[.,]/.test(evento.target.value)) return;
+              setStock(evento.target.value);
+            }}
+            className={`${ESTILO_CAMPO} disabled:cursor-not-allowed disabled:opacity-60`}
             placeholder="0"
           />
           {producto && (
@@ -197,15 +205,17 @@ export function ProductoForm({
           )}
         </Campo>
 
-        <Campo id="producto-vence" label="Fecha de vencimiento (opcional)">
-          <input
-            id="producto-vence"
-            type="date"
-            value={fechaVencimiento}
-            onChange={(evento) => setFechaVencimiento(evento.target.value)}
-            className={ESTILO_CAMPO}
-          />
-        </Campo>
+         <Campo id="producto-vence" label="Fecha de vencimiento (opcional)">
+            <DatePicker
+              id="producto-vence"
+              aria-label="Fecha de vencimiento"
+              value={fechaVencimiento}
+              onChange={setFechaVencimiento}
+            />
+            <p className="mt-1 text-xs text-ink-soft">
+              Al llegar a la fecha de vencimiento se contara como merma
+            </p>
+          </Campo>
       </div>
 
       {mensaje && (

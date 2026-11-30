@@ -12,6 +12,7 @@ import com.tuempresa.sistema.caja.CajaRepository;
 import com.tuempresa.sistema.common.error.Errores;
 import com.tuempresa.sistema.common.security.UsuarioActual;
 import com.tuempresa.sistema.inventario.MovimientoStock;
+import com.tuempresa.sistema.inventario.LoteInventarioService;
 import com.tuempresa.sistema.inventario.Producto;
 import com.tuempresa.sistema.inventario.ProductoRepository;
 import com.tuempresa.sistema.inventario.TipoVenta;
@@ -26,6 +27,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.DayOfWeek;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,6 +43,9 @@ public class FiadoService {
 
     @Inject
     EntityManager entityManager;
+
+    @Inject
+    LoteInventarioService lotes;
 
     @Inject
     ProductoRepository productos;
@@ -63,6 +70,7 @@ public class FiadoService {
 
     @Transactional
     public List<FiadoResponse> registrar(CrearFiadoRequest solicitud) {
+        lotes.procesarVencidos();
         Departamento departamento = departamentos.findById(solicitud.departamentoId());
         if (departamento == null) {
             throw Errores.notFound("El departamento ya no existe; actualiza la lista y elige otro.");
@@ -100,6 +108,7 @@ public class FiadoService {
                 throw Errores.badRequest("Stock insuficiente de " + producto.nombre);
             }
             producto.stock = producto.stock.subtract(entrada.getValue());
+            lotes.consumir(producto, entrada.getValue());
         }
 
         List<FiadoResponse> creados = new ArrayList<>();
@@ -199,10 +208,14 @@ public class FiadoService {
     }
 
     @Transactional
-    public List<DeudaGrupoResponse> deudas(String nivel, Integer torre, Integer piso) {
+    public List<DeudaGrupoResponse> deudas(String nivel, Integer torre, Integer piso, String periodo) {
         String filtro = nivel == null || nivel.isBlank() ? "edificio" : nivel.toLowerCase(Locale.ROOT);
         if (!List.of("edificio", "torre", "piso").contains(filtro)) {
             throw Errores.badRequest("El nivel de deudas no es válido");
+        }
+        String rango = periodo == null || periodo.isBlank() ? "mes" : periodo.toLowerCase(Locale.ROOT);
+        if (!List.of("dia", "semana", "mes").contains(rango)) {
+            throw Errores.badRequest("El periodo de envíos no es válido");
         }
         if ("edificio".equals(filtro)) {
             edificio.validarUbicacion(null, null);
@@ -219,19 +232,28 @@ public class FiadoService {
         }
 
         StringBuilder sql = new StringBuilder(
-                "select f.fiado_id, f.departamento_id, f.producto_id, f.nombre_producto, f.tipo_venta, "
-                        + "f.cantidad, f.precio_unitario, f.subtotal, f.creado_en, "
-                        + "f.torre, f.piso, f.numero, f.etiqueta "
-                        + "from v_fiados_pendientes f where 1 = 1 ");
+                "select f.id, f.departamento_id, f.producto_id, f.nombre_producto, f.tipo_venta, "
+                        + "f.cantidad, f.precio_unitario, f.subtotal, f.estado, f.creado_en, f.pagado_en, "
+                        + "d.torre, d.piso, d.numero, d.etiqueta "
+                        + "from fiado f join departamento d on d.id = f.departamento_id "
+                        + "where f.creado_en >= :desde and f.creado_en < :hasta ");
         if (torre != null && !"edificio".equals(filtro)) {
-            sql.append("and f.torre = :torre ");
+            sql.append("and d.torre = :torre ");
         }
         if (piso != null && "piso".equals(filtro)) {
-            sql.append("and f.piso = :piso ");
+            sql.append("and d.piso = :piso ");
         }
-        sql.append("order by f.torre, f.piso, f.numero, f.fiado_id");
+        sql.append("order by d.torre, d.piso, d.numero, f.id");
 
         jakarta.persistence.Query consulta = entityManager.createNativeQuery(sql.toString());
+        ZonedDateTime ahora = ZonedDateTime.now(ZoneId.of("America/Lima"));
+        ZonedDateTime inicio = switch (rango) {
+            case "dia" -> ahora.toLocalDate().atStartOfDay(ahora.getZone());
+            case "semana" -> ahora.toLocalDate().with(DayOfWeek.MONDAY).atStartOfDay(ahora.getZone());
+            default -> ahora.withDayOfMonth(1).toLocalDate().atStartOfDay(ahora.getZone());
+        };
+        consulta.setParameter("desde", inicio.toInstant());
+        consulta.setParameter("hasta", ahora.toInstant());
         if (torre != null && !"edificio".equals(filtro)) {
             consulta.setParameter("torre", torre);
         }
@@ -298,10 +320,10 @@ public class FiadoService {
                 decimal(fila[5]),
                 decimal(fila[6]),
                 decimal(fila[7]),
-                "PENDIENTE",
-                aInstant(fila[8]),
-                null);
-        return new Fila(response, entero(fila[9]), entero(fila[10]), String.valueOf(fila[12]));
+                String.valueOf(fila[8]),
+                aInstant(fila[9]),
+                fila[10] == null ? null : aInstant(fila[10]));
+        return new Fila(response, entero(fila[11]), entero(fila[12]), String.valueOf(fila[14]));
     }
 
     private boolean esEntero(BigDecimal valor) {

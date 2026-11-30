@@ -3,6 +3,8 @@ package com.tuempresa.sistema.dashboard;
 import com.tuempresa.sistema.common.security.Modulo;
 import com.tuempresa.sistema.common.security.RequiereModulo;
 import com.tuempresa.sistema.dashboard.dto.MesDashboardResponse;
+import com.tuempresa.sistema.dashboard.dto.PeriodoDashboardResponse;
+import com.tuempresa.sistema.dashboard.dto.ProductoMermaResponse;
 import com.tuempresa.sistema.dashboard.dto.ProductoDestacadoResponse;
 import com.tuempresa.sistema.dashboard.dto.ResumenDashboardResponse;
 import com.tuempresa.sistema.dashboard.dto.VentaMensualResponse;
@@ -29,8 +31,15 @@ public class DashboardResource {
     @Path("/ventas-mensuales")
     public List<VentaMensualResponse> ventasMensuales(
             @QueryParam("meses") Integer meses,
-            @QueryParam("anio") Integer anio) {
-        return servicio.ventasMensuales(meses, anio);
+            @QueryParam("anio") Integer anio,
+            @QueryParam("fin") String fin) {
+        return servicio.ventasMensuales(meses, anio, fin);
+    }
+
+    @GET
+    @Path("/periodo")
+    public PeriodoDashboardResponse periodo() {
+        return servicio.periodo();
     }
 
     @GET
@@ -48,6 +57,14 @@ public class DashboardResource {
             @QueryParam("hasta") String hasta,
             @QueryParam("orden") @DefaultValue("desc") String orden) {
         return servicio.topProductos(desde, hasta, orden);
+    }
+
+    @GET
+    @Path("/top-mermas")
+    public List<ProductoMermaResponse> topMermas(
+            @QueryParam("desde") String desde,
+            @QueryParam("hasta") String hasta) {
+        return servicio.topMermas(desde, hasta);
     }
 
     @GET

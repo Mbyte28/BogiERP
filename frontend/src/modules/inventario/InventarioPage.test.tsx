@@ -516,7 +516,7 @@ describe("InventarioPage", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Editar Leche entera" })[0]);
     const dialogo = await screen.findByRole("dialog", { name: "Producto" });
 
-    expect(within(dialogo).getByLabelText("Stock (unidades)")).toHaveAttribute("readonly");
+    expect(within(dialogo).getByLabelText("Stock (unidades)")).toBeDisabled();
     expect(within(dialogo).queryByLabelText("Costo actual (opcional)")).not.toBeInTheDocument();
 
     fireEvent.change(within(dialogo).getByLabelText("Nombre"), {
@@ -588,7 +588,7 @@ describe("InventarioPage", () => {
     });
   });
 
-  it("muestra todos los iconos y cierra el panel de categorías con la X", async () => {
+  it("muestra todos los iconos y cierra el panel de categorías al salir", async () => {
     simularApi();
     renderizar();
 
@@ -603,7 +603,7 @@ describe("InventarioPage", () => {
     expect(iconoCarne).toHaveTextContent("");
     expect(iconoCarne.querySelector("svg")).toHaveAttribute("width", "24");
 
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(document.querySelector(".sheet-overlay") as HTMLElement);
     await waitFor(() => {
       expect(
         screen.queryByRole("dialog", { name: "Gestionar categorías" }),

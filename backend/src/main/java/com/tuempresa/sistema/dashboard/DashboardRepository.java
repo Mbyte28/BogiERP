@@ -32,6 +32,17 @@ public class DashboardRepository {
                 .getResultList();
     }
 
+    public LocalDate ultimoMesCerrado() {
+        Object valor = entityManager.createNativeQuery("""
+                        select max(date(cerrada_en at time zone 'America/Lima'))
+                        from caja
+                        where cerrada_en is not null
+                        """)
+                .getSingleResult();
+        if (valor instanceof java.sql.Date fecha) return fecha.toLocalDate();
+        return valor instanceof LocalDate fecha ? fecha : null;
+    }
+
     public Object[] resumen(Timestamp desde, Timestamp hasta) {
         return (Object[]) entityManager.createNativeQuery("""
                         select coalesce(sum(subtotal), 0) as ventas,
@@ -60,6 +71,26 @@ public class DashboardRepository {
         return decimal(valor);
     }
 
+    public long cantidadVentas(Timestamp desde, Timestamp hasta) {
+        Object valor = entityManager.createNativeQuery("""
+                        select count(*) from (
+                            select v.id
+                            from venta v
+                            where v.creado_en >= :desde and v.creado_en < :hasta
+                            union all
+                            select f.id
+                            from fiado f
+                            where f.estado = 'PAGADO'
+                              and f.pagado_en >= :desde and f.pagado_en < :hasta
+                              and not exists (select 1 from venta v where v.fiado_id = f.id)
+                        ) ingresos
+                        """)
+                .setParameter("desde", desde)
+                .setParameter("hasta", hasta)
+                .getSingleResult();
+        return ((Number) valor).longValue();
+    }
+
     @SuppressWarnings("unchecked")
     public List<Object[]> topProductos(Timestamp desde, Timestamp hasta, boolean descendente, int limite) {
         String consulta = """
@@ -85,6 +116,30 @@ public class DashboardRepository {
                 : "order by cantidad_total asc, lower(p.nombre), p.id limit :limite");
 
         return entityManager.createNativeQuery(consulta)
+                .setParameter("desde", desde)
+                .setParameter("hasta", hasta)
+                .setParameter("limite", limite)
+                .getResultList();
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<Object[]> topMermas(Timestamp desde, Timestamp hasta, int limite) {
+        return entityManager.createNativeQuery("""
+                        select p.id,
+                               p.nombre,
+                               p.imagen,
+                               cat.icono,
+                               coalesce(sum(m.cantidad), 0) as cantidad_merma,
+                               coalesce(sum(round(m.cantidad * coalesce(m.costo_unitario, 0), 2)), 0) as perdida
+                        from merma m
+                        join producto p on p.id = m.producto_id
+                        left join categoria cat on cat.id = p.categoria_id
+                        where m.creado_en >= :desde and m.creado_en < :hasta
+                        group by p.id, p.nombre, p.imagen, cat.icono
+                        having sum(round(m.cantidad * coalesce(m.costo_unitario, 0), 2)) > 0
+                        order by perdida desc, lower(p.nombre), p.id
+                        limit :limite
+                        """)
                 .setParameter("desde", desde)
                 .setParameter("hasta", hasta)
                 .setParameter("limite", limite)

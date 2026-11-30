@@ -56,6 +56,9 @@ public class InventarioService {
     @Inject
     EntityManager entityManager;
 
+    @Inject
+    LoteInventarioService lotes;
+
     @Transactional
     public List<CategoriaResponse> listarCategorias() {
         Map<Long, Long> conteos = categorias.contarProductosActivos().stream()
@@ -107,6 +110,7 @@ public class InventarioService {
 
     @Transactional
     public ProductoPageResponse listarProductos(String q, Long categoriaId, int page, int size) {
+        lotes.procesarVencidos();
         List<ProductoResponse> items = productos.buscar(q, categoriaId, page, size).stream()
                 .map(this::aRespuesta)
                 .toList();
@@ -129,6 +133,7 @@ public class InventarioService {
 
         if (producto.stock.signum() > 0) {
             registrarMovimiento(producto, "INGRESO", producto.stock, null);
+            lotes.registrarIngreso(producto, producto.stock, producto.fechaVencimiento, producto.costoActual);
         }
         return aRespuesta(producto);
     }
@@ -148,6 +153,7 @@ public class InventarioService {
 
     @Transactional
     public List<ProductoResponse> registrarInventario(RegistrarInventarioRequest solicitud) {
+        lotes.procesarVencidos();
         Set<Long> productosDelRegistro = new HashSet<>();
         List<ProductoResponse> actualizados = new ArrayList<>();
 
@@ -168,6 +174,8 @@ public class InventarioService {
             if (linea.costo() != null) {
                 producto.costoActual = linea.costo().setScale(2, RoundingMode.HALF_UP);
             }
+            lotes.registrarIngreso(producto, cantidad, linea.fechaVencimiento(),
+                    linea.costo() == null ? producto.costoActual : linea.costo().setScale(2, RoundingMode.HALF_UP));
             registrarMovimiento(producto, "INGRESO", cantidad, null);
             actualizados.add(aRespuesta(producto));
         }
@@ -199,6 +207,7 @@ public class InventarioService {
 
     @Transactional
     public MermaResponse crearMerma(CrearMermaRequest solicitud) {
+        lotes.procesarVencidos();
         Producto producto = buscarProducto(solicitud.productoId());
         if (!producto.activo) {
             throw Errores.badRequest("El producto no está activo");
@@ -222,6 +231,7 @@ public class InventarioService {
         entityManager.refresh(merma);
 
         producto.stock = producto.stock.subtract(solicitud.cantidad());
+        lotes.consumir(producto, solicitud.cantidad());
         registrarMovimiento(producto, "MERMA", solicitud.cantidad().negate(), merma.id);
         return aRespuesta(merma, producto.nombre);
     }

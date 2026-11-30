@@ -56,6 +56,11 @@ function renderizar() {
   );
 }
 
+async function abrirRoles() {
+  fireEvent.click(screen.getByRole("button", { name: "Roles y permisos" }));
+  return screen.findByRole("dialog", { name: "Roles y permisos" });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -74,6 +79,7 @@ describe("CuentasPage", () => {
     renderizar();
 
     expect(await screen.findByText("vendedor")).toBeInTheDocument();
+    await abrirRoles();
     expect(screen.getAllByText("TRABAJADOR").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Principal").length).toBeGreaterThan(0);
     expect(screen.getByText("Por defecto")).toBeInTheDocument();
@@ -103,6 +109,7 @@ describe("CuentasPage", () => {
     renderizar();
 
     await screen.findByText("vendedor");
+    await abrirRoles();
     fireEvent.click(screen.getByRole("button", { name: "Ver permisos de TRABAJADOR" }));
     const botonGuardar = screen.getByRole("button", { name: "Guardar permisos" });
     const editor = botonGuardar.closest("li") as HTMLElement;
@@ -186,6 +193,7 @@ describe("CuentasPage", () => {
     );
     renderizar();
 
+    await abrirRoles();
     expect(await screen.findByText("Supervisor")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar permisos" })).not.toBeInTheDocument();
 
@@ -220,6 +228,7 @@ describe("CuentasPage", () => {
     );
     renderizar();
 
+    await abrirRoles();
     expect(await screen.findByText("Rol 6")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Crear rol" })).toBeDisabled();
     expect(screen.getByText(/Máximo 6 roles alcanzado/)).toBeInTheDocument();

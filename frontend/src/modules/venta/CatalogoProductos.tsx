@@ -1,6 +1,12 @@
-import { useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, LoaderCircle, Plus, Search } from "lucide-react";
+import { Check, LoaderCircle, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cantidad, dinero, inventarioApi, urlImagen } from "@/lib/inventario";
@@ -12,6 +18,102 @@ const TAMANO = 25;
 
 function unidad(producto: ItemCatalogo): string {
   return producto.tipoVenta === "KILO" ? "kg" : "uni";
+}
+
+/**
+ * Barra horizontal propia: Firefox pinta flechas cuando se usa scrollbar-color
+ * y no permite ocultarlas con ::-webkit-scrollbar-button.
+ */
+function CategoriasScroll({ children }: { children: ReactNode }) {
+  const contenedor = useRef<HTMLDivElement>(null);
+  const [barra, setBarra] = useState({ visible: false, inicio: 0, ancho: 100 });
+  const [arrastrando, setArrastrando] = useState(false);
+
+  useEffect(() => {
+    const elemento = contenedor.current;
+    if (!elemento) return;
+
+    const actualizar = () => {
+      const maximo = elemento.scrollWidth - elemento.clientWidth;
+      const visible = maximo > 1;
+      const ancho = visible
+        ? Math.min(100, (elemento.clientWidth / elemento.scrollWidth) * 100)
+        : 100;
+      const inicio = visible
+        ? Math.min(100 - ancho, Math.max(0, (elemento.scrollLeft / maximo) * (100 - ancho)))
+        : 0;
+      setBarra({ visible, inicio, ancho });
+    };
+
+    actualizar();
+    elemento.addEventListener("scroll", actualizar, { passive: true });
+    window.addEventListener("resize", actualizar);
+
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(actualizar);
+      observer.observe(elemento);
+      Array.from(elemento.children).forEach((hijo) => observer?.observe(hijo));
+    }
+
+    let mutacion: MutationObserver | undefined;
+    if (typeof MutationObserver !== "undefined") {
+      mutacion = new MutationObserver(() => {
+        actualizar();
+        observer?.disconnect();
+        observer?.observe(elemento);
+        Array.from(elemento.children).forEach((hijo) => observer?.observe(hijo));
+      });
+      mutacion.observe(elemento, { childList: true });
+    }
+
+    return () => {
+      elemento.removeEventListener("scroll", actualizar);
+      window.removeEventListener("resize", actualizar);
+      observer?.disconnect();
+      mutacion?.disconnect();
+    };
+  }, []);
+
+  function mover(evento: ReactPointerEvent<HTMLDivElement>) {
+    const elemento = contenedor.current;
+    const pista = evento.currentTarget.parentElement;
+    if (!elemento || !pista) return;
+    const rect = pista.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const fraccion = Math.min(1, Math.max(0, (evento.clientX - rect.left) / rect.width));
+    elemento.scrollLeft = fraccion * (elemento.scrollWidth - elemento.clientWidth);
+  }
+
+  return (
+    <div className="relative -mx-1">
+      <div
+        ref={contenedor}
+        className="scrollbar-oculto flex gap-2 overflow-x-auto px-1 pb-3"
+        aria-label="Filtrar por categoría"
+      >
+        {children}
+      </div>
+      {barra.visible && (
+        <div className="absolute inset-x-1 bottom-0 h-1.5 rounded-full bg-primary-100" aria-hidden="true">
+          <div
+            className="absolute top-0 h-full cursor-grab touch-none rounded-full bg-primary-500 active:cursor-grabbing"
+            style={{ left: `${barra.inicio}%`, width: `${barra.ancho}%` }}
+            onPointerDown={(evento) => {
+              evento.currentTarget.setPointerCapture(evento.pointerId);
+              setArrastrando(true);
+              mover(evento);
+            }}
+            onPointerMove={(evento) => {
+              if (arrastrando) mover(evento);
+            }}
+            onPointerUp={() => setArrastrando(false)}
+            onPointerCancel={() => setArrastrando(false)}
+          />
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function CatalogoProductos({
@@ -72,7 +174,7 @@ export function CatalogoProductos({
         />
       </div>
 
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2" aria-label="Filtrar por categoría">
+      <CategoriasScroll>
         <BotonCategoria
           activo={categoriaId === null}
           icono="package"
@@ -95,7 +197,7 @@ export function CatalogoProductos({
             }}
           />
         ))}
-      </div>
+      </CategoriasScroll>
 
       {catalogo.error && (
         <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
@@ -151,12 +253,12 @@ export function CatalogoProductos({
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon"
+                  size="sm"
                   aria-label="Página anterior"
                   disabled={pagina === 0}
                   onClick={() => setPagina((actual) => Math.max(0, actual - 1))}
                 >
-                  <ChevronLeft />
+                  Anterior
                 </Button>
                 <span className="min-w-16 text-center text-sm font-semibold text-ink">
                   {pagina + 1} / {totalPaginas}
@@ -164,12 +266,12 @@ export function CatalogoProductos({
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon"
+                  size="sm"
                   aria-label="Página siguiente"
                   disabled={pagina + 1 >= totalPaginas}
                   onClick={() => setPagina((actual) => actual + 1)}
                 >
-                  <ChevronRight />
+                  Siguiente
                 </Button>
               </div>
             </div>

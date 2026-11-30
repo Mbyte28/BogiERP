@@ -88,7 +88,10 @@ export function MermaForm({
             step={producto?.tipoVenta === "KILO" ? "0.001" : "1"}
             inputMode="decimal"
             value={cantidadMermada}
-            onChange={(evento) => setCantidadMermada(evento.target.value)}
+             onChange={(evento) => {
+               if (producto?.tipoVenta === "UNIDAD" && /[.,]/.test(evento.target.value)) return;
+               setCantidadMermada(evento.target.value);
+             }}
             className={ESTILO_CAMPO}
             placeholder="0"
           />

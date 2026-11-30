@@ -5,6 +5,7 @@ import com.tuempresa.sistema.caja.CajaRepository;
 import com.tuempresa.sistema.common.error.Errores;
 import com.tuempresa.sistema.common.security.UsuarioActual;
 import com.tuempresa.sistema.inventario.MovimientoStock;
+import com.tuempresa.sistema.inventario.LoteInventarioService;
 import com.tuempresa.sistema.inventario.Producto;
 import com.tuempresa.sistema.inventario.ProductoRepository;
 import com.tuempresa.sistema.inventario.TipoVenta;
@@ -44,6 +45,9 @@ public class VentaService {
     EntityManager entityManager;
 
     @Inject
+    LoteInventarioService lotes;
+
+    @Inject
     ProductoRepository productos;
 
     @Inject
@@ -60,6 +64,7 @@ public class VentaService {
 
     @Transactional
     public CatalogoPageResponse catalogo(String q, Long categoriaId, int page, int size) {
+        lotes.procesarVencidos();
         StringBuilder sql = new StringBuilder(
                 "select id, nombre, categoria_nombre, categoria_icono, imagen, tipo_venta, "
                         + "precio_venta, costo_actual, stock, fecha_vencimiento, cantidad_vendida, "
@@ -104,6 +109,7 @@ public class VentaService {
 
     @Transactional
     public VentaResponse registrar(CrearVentaRequest solicitud) {
+        lotes.procesarVencidos();
         Caja caja = cajas.findAbierta();
         if (caja == null) {
             throw Errores.badRequest("Abre la caja antes de registrar una venta");
@@ -151,6 +157,7 @@ public class VentaService {
                 throw Errores.badRequest("Stock insuficiente de " + producto.nombre);
             }
             producto.stock = producto.stock.subtract(entrada.getValue());
+            lotes.consumir(producto, entrada.getValue());
 
             MovimientoStock movimiento = new MovimientoStock();
             movimiento.productoId = producto.id;

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.time.LocalDate;
 
 public record RegistrarInventarioRequest(
         @NotNull(message = "Indica los productos a registrar")
@@ -21,6 +22,8 @@ public record RegistrarInventarioRequest(
             @DecimalMin(value = "0.001", message = "La cantidad a ingresar debe ser mayor a cero")
             @Digits(integer = 9, fraction = 3, message = "La cantidad no es válida")
             BigDecimal cantidad,
+
+            LocalDate fechaVencimiento,
 
             @DecimalMin(value = "0", message = "El costo no puede ser negativo")
             @Digits(integer = 10, fraction = 2, message = "El costo no es válido")

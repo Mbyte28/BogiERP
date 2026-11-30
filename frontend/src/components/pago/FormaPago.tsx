@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import { dinero } from "@/lib/inventario";
 import {
   METODOS_PAGO,
-  transferencia,
+  efectivoDesdeTransferencia,
+  transferencia as calcularTransferencia,
   vuelto,
   type MetodoPago,
 } from "@/lib/venta";
@@ -16,6 +17,8 @@ interface FormaPagoProps {
   onRecibido: (valor: string) => void;
   efectivo: string;
   onEfectivo: (valor: string) => void;
+  transferencia: string;
+  onTransferencia: (valor: string) => void;
   cajaAbierta?: boolean;
   pendiente: boolean;
   puedeFinalizar: boolean;
@@ -34,6 +37,8 @@ export function FormaPago({
   onRecibido,
   efectivo,
   onEfectivo,
+  transferencia,
+  onTransferencia,
   cajaAbierta = true,
   pendiente,
   puedeFinalizar,
@@ -42,7 +47,6 @@ export function FormaPago({
   etiquetaFinalizar = "Finalizar venta",
 }: FormaPagoProps) {
   const recibidoNumero = Number(recibido);
-  const efectivoNumero = Number(efectivo);
 
   return (
     <div className="space-y-5">
@@ -110,37 +114,58 @@ export function FormaPago({
       )}
 
       {metodoPago === "AMBOS" && (
-        <div className="space-y-3">
-          <label
-            htmlFor={`${idBase}-efectivo`}
-            className="block text-xs font-semibold uppercase text-ink-soft"
-          >
-            Efectivo
-          </label>
-          <input
-            id={`${idBase}-efectivo`}
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            value={efectivo}
-            onChange={(evento) => onEfectivo(evento.target.value)}
-            placeholder="0.00"
-            className="h-12 w-full rounded-field border border-line bg-surface px-4 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
-          />
-          <p className="text-sm text-ink-soft">
-            Recibido en transferencia:{" "}
-            <span className="font-bold text-ink">
-              {dinero(transferencia(total, efectivoNumero))}
-            </span>
-          </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label
+              htmlFor={`${idBase}-efectivo`}
+              className="block text-xs font-semibold uppercase text-ink-soft"
+            >
+              Efectivo
+            </label>
+            <input
+              id={`${idBase}-efectivo`}
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={efectivo}
+              onChange={(evento) => {
+                const valor = evento.target.value;
+                onEfectivo(valor);
+                onTransferencia(
+                  valor === "" ? "" : String(calcularTransferencia(total, Number(valor))),
+                );
+              }}
+              placeholder="0.00"
+              className="h-12 w-full rounded-field border border-line bg-surface px-4 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+            />
+          </div>
+          <div className="space-y-2">
+            <label
+              htmlFor={`${idBase}-transferencia`}
+              className="block text-xs font-semibold uppercase text-ink-soft"
+            >
+              Transferencia
+            </label>
+            <input
+              id={`${idBase}-transferencia`}
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={transferencia}
+              onChange={(evento) => {
+                const valor = evento.target.value;
+                onTransferencia(valor);
+                onEfectivo(
+                  valor === "" ? "" : String(efectivoDesdeTransferencia(total, Number(valor))),
+                );
+              }}
+              placeholder="0.00"
+              className="h-12 w-full rounded-field border border-line bg-surface px-4 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+            />
+          </div>
         </div>
-      )}
-
-      {metodoPago === "TRANSFERENCIA" && (
-        <p className="rounded-field bg-info/10 px-4 py-3 text-sm text-info">
-          Total a transferir: {dinero(total)}. Elige Yape o Plin al finalizar.
-        </p>
       )}
 
       {mensaje && (

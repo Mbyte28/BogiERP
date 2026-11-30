@@ -44,8 +44,9 @@ public class FiadoResource {
     public List<DeudaGrupoResponse> deudas(
             @QueryParam("nivel") @DefaultValue("edificio") String nivel,
             @QueryParam("torre") Integer torre,
-            @QueryParam("piso") Integer piso) {
-        return servicio.deudas(nivel, torre, piso);
+            @QueryParam("piso") Integer piso,
+            @QueryParam("periodo") @DefaultValue("mes") String periodo) {
+        return servicio.deudas(nivel, torre, piso, periodo);
     }
 
     @POST
