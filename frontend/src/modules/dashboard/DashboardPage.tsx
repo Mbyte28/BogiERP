@@ -178,6 +178,7 @@ export default function DashboardPage() {
   const [mesSeleccionado, setMesSeleccionado] = useState<string | null>(null);
   const [mesEnfocado, setMesEnfocado] = useState<string | null>(null);
   const { periodo, cantidad: valorPeriodo } = parsearPeriodo(opcion);
+  const mostrarVentasPorMes = periodo === "anio" || valorPeriodo > 1;
 
   const referencia = useQuery({
     queryKey: ["dashboard", "periodo"],
@@ -562,65 +563,67 @@ export default function DashboardPage() {
             </Card>
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Ventas por mes</CardTitle>
-              <p className="text-sm text-ink-soft">
-                Toca una barra para ver el detalle de ese mes.
-              </p>
-            </CardHeader>
-            <CardContent>
-              <div className="h-56 w-full sm:h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={serie} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke="#e2e6eb" strokeDasharray="4 4" vertical={false} />
-                    <XAxis
-                      dataKey="mes"
-                      tickFormatter={etiquetaMes}
-                      tick={{ fontSize: 11, fill: "#7a8190" }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      width={48}
-                      tickFormatter={formatoEje}
-                      tick={{ fontSize: 11, fill: "#7a8190" }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
+          {mostrarVentasPorMes && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Ventas por mes</CardTitle>
+                <p className="text-sm text-ink-soft">
+                  Toca una barra para ver el detalle de ese mes.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div className="h-56 w-full sm:h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={serie} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke="#e2e6eb" strokeDasharray="4 4" vertical={false} />
+                      <XAxis
+                        dataKey="mes"
+                        tickFormatter={etiquetaMes}
+                        tick={{ fontSize: 11, fill: "#7a8190" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        width={48}
+                        tickFormatter={formatoEje}
+                        tick={{ fontSize: 11, fill: "#7a8190" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
                       <Tooltip
                         cursor={false}
                         formatter={formatoTooltip}
                         labelFormatter={(valor) => etiquetaMes(String(valor))}
                       />
-                    <Bar
-                      dataKey="ventas"
-                      name="Ventas"
-                      radius={[10, 10, 0, 0]}
-                      cursor="transparent"
-                      isAnimationActive={false}
-                      onMouseEnter={(dato: unknown) => {
-                        const fila = dato as { payload?: VentaMensual } | null;
-                        setMesEnfocado(fila?.payload?.mes ?? null);
-                      }}
-                      onMouseLeave={() => setMesEnfocado(null)}
-                      onClick={(dato: unknown) => {
-                        const fila = dato as { payload?: VentaMensual } | null;
-                        seleccionarMes(fila?.payload?.mes);
-                      }}
-                    >
-                      {serie.map((punto) => (
-                        <Cell
-                          key={punto.mes}
-                          fill={punto.mes === mesEnfocado ? "#8e3fbf" : "#d9bce9"}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+                      <Bar
+                        dataKey="ventas"
+                        name="Ventas"
+                        radius={[10, 10, 0, 0]}
+                        cursor="transparent"
+                        isAnimationActive={false}
+                        onMouseEnter={(dato: unknown) => {
+                          const fila = dato as { payload?: VentaMensual } | null;
+                          setMesEnfocado(fila?.payload?.mes ?? null);
+                        }}
+                        onMouseLeave={() => setMesEnfocado(null)}
+                        onClick={(dato: unknown) => {
+                          const fila = dato as { payload?: VentaMensual } | null;
+                          seleccionarMes(fila?.payload?.mes);
+                        }}
+                      >
+                        {serie.map((punto) => (
+                          <Cell
+                            key={punto.mes}
+                            fill={punto.mes === mesEnfocado ? "#8e3fbf" : "#d9bce9"}
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Card className="min-w-0">
