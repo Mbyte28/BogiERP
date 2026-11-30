@@ -9,6 +9,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
 
@@ -23,7 +24,9 @@ public class DepartamentoResource {
 
     @GET
     @Path("/{id}/fiados")
-    public List<FiadoResponse> fiados(@PathParam("id") Long id) {
-        return servicio.porDepartamento(id);
+    public List<FiadoResponse> fiados(
+            @PathParam("id") Long id,
+            @QueryParam("periodo") String periodo) {
+        return servicio.porDepartamento(id, periodo);
     }
 }

@@ -216,8 +216,8 @@ export default function ClientesPage() {
 
   const idEnvios = hoja?.tipo === "envios" ? hoja.departamento.id : null;
   const envios = useQuery({
-    queryKey: ["clientes", "envios", idEnvios],
-    queryFn: () => clientesApi.fiados(idEnvios as number),
+    queryKey: ["clientes", "envios", idEnvios, periodoEnvios],
+    queryFn: () => clientesApi.fiados(idEnvios as number, periodoEnvios),
     enabled: idEnvios !== null,
   });
 
@@ -690,11 +690,6 @@ export default function ClientesPage() {
               <h3 className="text-lg font-bold tracking-tight text-ink">
                  {hoja.tipo === "deudas" ? "Historial de envíos" : hoja.departamento.etiqueta}
               </h3>
-              <p className="mt-1 text-sm text-ink-soft">
-                 {hoja.tipo === "deudas"
-                   ? `Agrupados por ${nivel === "edificio" ? "torre" : nivel === "torre" ? "piso" : "departamento"}.`
-                   : null}
-              </p>
             </div>
 
             {aviso && (
@@ -714,10 +709,31 @@ export default function ClientesPage() {
                   <Badge variant={hoja.departamento.conDeuda ? "danger" : "success"}>
                     {hoja.departamento.conDeuda ? "Con envíos activos" : "Al día"}
                   </Badge>
-                  <span className="text-sm text-ink-soft">
+                 <span className="text-sm text-ink-soft">
                     {hoja.departamento.fiadosPendientes} activo(s) ·{" "}
                     {dinero(hoja.departamento.totalPendiente)}
-                  </span>
+                 </span>
+                 <div
+                   role="group"
+                   aria-label="Periodo de envíos"
+                   className="flex w-full gap-2 rounded-full bg-app p-1 sm:w-fit"
+                 >
+                   {(["dia", "semana", "mes"] as const).map((periodo) => (
+                     <button
+                       key={periodo}
+                       type="button"
+                       aria-pressed={periodoEnvios === periodo}
+                       onClick={() => setPeriodoEnvios(periodo)}
+                       className={`min-h-11 flex-1 rounded-full px-3 text-xs font-semibold capitalize transition-colors sm:flex-none ${
+                         periodoEnvios === periodo
+                           ? "bg-primary-500 text-white"
+                           : "text-ink-soft hover:bg-surface"
+                       }`}
+                     >
+                       {periodo}
+                     </button>
+                   ))}
+                 </div>
                 </div>
                 {envios.error && (
                   <p role="alert" className="rounded-field bg-danger/15 px-4 py-3 text-sm text-[#c75f53]">
@@ -747,8 +763,7 @@ export default function ClientesPage() {
 
              {hoja.tipo === "deudas" && (
                <div className="space-y-4">
-                 <div>
-                   <p className="mb-2 text-xs font-semibold uppercase text-ink-soft">Periodo</p>
+                  <div>
                    <div role="group" aria-label="Periodo de envíos" className="flex gap-2 rounded-full bg-app p-1">
                      {(["dia", "semana", "mes"] as const).map((periodo) => (
                        <button
