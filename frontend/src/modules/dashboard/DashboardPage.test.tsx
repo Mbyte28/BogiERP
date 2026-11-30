@@ -197,7 +197,7 @@ describe("DashboardPage", () => {
     expect(screen.queryByText(/ und\b/)).not.toBeInTheDocument();
 
     expect(screen.getAllByTestId("grafico-area").length).toBeGreaterThan(0);
-    expect(screen.getByTestId("grafico-barras")).toBeInTheDocument();
+    expect(screen.queryByText("Ventas por mes")).not.toBeInTheDocument();
     expect(screen.getByTestId("grafico-dona")).toBeInTheDocument();
     expect(screen.queryByTestId("grafico-linea")).not.toBeInTheDocument();
 
@@ -240,6 +240,8 @@ describe("DashboardPage", () => {
       );
     });
     expect(await screen.findByText("Top 5: año 2026.")).toBeInTheDocument();
+    expect(screen.getByText("Ventas por mes")).toBeInTheDocument();
+    expect(screen.getByTestId("grafico-barras")).toBeInTheDocument();
   });
 
   it("recalcula ambos rankings en todo el periodo al cambiar el rango", async () => {

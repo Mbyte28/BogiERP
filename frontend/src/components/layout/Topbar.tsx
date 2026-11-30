@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LogOut, Menu } from "lucide-react";
+import { CircleUserRound, LogOut, Menu } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -20,8 +20,6 @@ export function Topbar() {
   const titulo = modulo?.nombre ?? "Página no encontrada";
   const descripcion =
     modulo?.descripcion ?? "Revisa la dirección o vuelve al dashboard.";
-  const iniciales = sesion?.username.slice(0, 2).toUpperCase() ?? "--";
-
   async function alCerrarSesion() {
     await cerrarSesion();
     navegar("/login", { replace: true });
@@ -53,12 +51,11 @@ export function Topbar() {
             </p>
             <p className="text-[11px] text-ink-soft">{sesion?.rol ?? ""}</p>
           </div>
-          <div
-            className="flex size-10 items-center justify-center rounded-full bg-primary-50 text-sm font-bold text-primary-600"
+          <CircleUserRound
+            className="size-10 shrink-0 text-primary-600"
+            strokeWidth={1.7}
             aria-hidden="true"
-          >
-            {iniciales}
-          </div>
+          />
           <Button
             type="button"
             variant="ghost"
