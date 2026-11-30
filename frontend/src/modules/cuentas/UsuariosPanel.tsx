@@ -67,8 +67,8 @@ export function UsuariosPanel() {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between gap-3">
-        <div>
+      <CardHeader className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <CardTitle>Usuarios</CardTitle>
           <p className="mt-1 text-sm text-ink-soft">
             Cuentas con acceso al sistema y rol asignado.
@@ -78,6 +78,7 @@ export function UsuariosPanel() {
           type="button"
           variant="secondary"
           size="sm"
+          className="self-start sm:self-auto"
           aria-label="Nuevo usuario"
           onClick={() => {
             setMensaje(null);
