@@ -106,7 +106,7 @@ export function MermasPanel() {
                            aria-label={`Ver mermas de ${merma.productoNombre}`}
                            onClick={() => setProductoInicial(grupo.productoId)}
                          >
-                           <History />
+                            <History className="text-primary-600" />
                          </Button>
                        )}
                      </div>
