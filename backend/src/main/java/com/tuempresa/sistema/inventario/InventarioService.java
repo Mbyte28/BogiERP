@@ -327,6 +327,7 @@ public class InventarioService {
                 merma.id,
                 merma.productoId,
                 nombreProducto,
+                productos.findById(merma.productoId).tipoVenta,
                 merma.cantidad,
                 merma.costoUnitario,
                 total,
@@ -340,12 +341,21 @@ public class InventarioService {
         Merma merma = new Merma();
         merma.id = ((Number) fila[0]).longValue();
         merma.productoId = ((Number) fila[1]).longValue();
-        merma.cantidad = aDecimal(fila[3]);
-        merma.costoUnitario = fila[4] == null ? null : aDecimal(fila[4]);
-        merma.motivo = String.valueOf(fila[5]);
-        merma.creadoEn = aInstant(fila[6]);
-        merma.usuarioId = fila[7] == null ? null : ((Number) fila[7]).longValue();
-        return aRespuesta(merma, nombreProducto);
+        TipoVenta tipoVenta = TipoVenta.valueOf(String.valueOf(fila[3]));
+        merma.cantidad = aDecimal(fila[4]);
+        merma.costoUnitario = fila[5] == null ? null : aDecimal(fila[5]);
+        merma.motivo = String.valueOf(fila[6]);
+        merma.creadoEn = aInstant(fila[7]);
+        merma.usuarioId = fila[8] == null ? null : ((Number) fila[8]).longValue();
+        return aRespuesta(merma, nombreProducto, tipoVenta);
+    }
+
+    private MermaResponse aRespuesta(Merma merma, String nombreProducto, TipoVenta tipoVenta) {
+        BigDecimal total = merma.cantidad
+                .multiply(merma.costoUnitario == null ? BigDecimal.ZERO : merma.costoUnitario)
+                .setScale(2, RoundingMode.HALF_UP);
+        return new MermaResponse(merma.id, merma.productoId, nombreProducto, tipoVenta, merma.cantidad,
+                merma.costoUnitario, total, merma.motivo, merma.creadoEn, merma.usuarioId);
     }
 
     private BigDecimal aDecimal(Object valor) {

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ interface SelectProps {
   disabled?: boolean;
   required?: boolean;
   className?: string;
+  direccion?: "arriba" | "abajo";
 }
 
 /**
@@ -33,16 +35,22 @@ export function Select({
   disabled = false,
   required = false,
   className,
+  direccion = "abajo",
 }: SelectProps) {
   const [abierto, setAbierto] = useState(false);
   const contenedor = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
   const menuId = useId();
+  const [posicion, setPosicion] = useState<{ left: number; bottom: number; width: number } | null>(null);
   const seleccionada = opciones.find((opcion) => opcion.valor === value);
 
   useEffect(() => {
     if (!abierto) return;
     function cerrarAlFuera(evento: MouseEvent) {
-      if (!contenedor.current?.contains(evento.target as Node)) setAbierto(false);
+      const objetivo = evento.target as Node;
+      if (!contenedor.current?.contains(objetivo) && !menuRef.current?.contains(objetivo)) {
+        setAbierto(false);
+      }
     }
     function cerrarConEscape(evento: KeyboardEvent) {
       if (evento.key === "Escape") setAbierto(false);
@@ -54,6 +62,27 @@ export function Select({
       document.removeEventListener("keydown", cerrarConEscape);
     };
   }, [abierto]);
+
+  useEffect(() => {
+    if (!abierto || direccion !== "arriba") return;
+    setPosicion(null);
+    const actualizarPosicion = () => {
+      const rect = contenedor.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPosicion({
+        left: rect.left,
+        bottom: Math.max(8, window.innerHeight - rect.top + 8),
+        width: rect.width,
+      });
+    };
+    actualizarPosicion();
+    window.addEventListener("resize", actualizarPosicion);
+    document.addEventListener("scroll", actualizarPosicion, true);
+    return () => {
+      window.removeEventListener("resize", actualizarPosicion);
+      document.removeEventListener("scroll", actualizarPosicion, true);
+    };
+  }, [abierto, direccion]);
 
   return (
     <div ref={contenedor} className={cn("relative min-w-0", className)}>
@@ -87,7 +116,7 @@ export function Select({
         onClick={() => setAbierto((estado) => !estado)}
         className={cn(
           "flex h-12 w-full items-center justify-between gap-2 rounded-field border border-line bg-surface px-4 text-left text-sm outline-none transition-colors",
-          "hover:bg-app focus-visible:ring-2 focus-visible:ring-primary-500/40",
+          "hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-500/40",
           "disabled:cursor-not-allowed disabled:opacity-60",
           abierto && "ring-2 ring-primary-500/40",
         )}
@@ -103,12 +132,20 @@ export function Select({
         />
       </button>
 
-      {abierto && (
+      {abierto && (direccion === "abajo" || posicion) && (() => {
+        const menu = (
         <ul
           id={menuId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute z-50 mt-2 max-h-60 w-full overflow-y-auto rounded-field border border-line bg-surface p-1 shadow-card"
+          ref={menuRef}
+          className={cn(
+            "z-[60] max-h-60 w-full overflow-y-auto rounded-field border border-line bg-surface p-1 shadow-card",
+            direccion === "arriba" ? "fixed" : "absolute top-full mt-2",
+          )}
+          style={direccion === "arriba" && posicion
+            ? { left: posicion.left, bottom: posicion.bottom, width: posicion.width }
+            : undefined}
         >
           {opciones.map((opcion) => {
             const activo = opcion.valor === value;
@@ -126,7 +163,7 @@ export function Select({
                     "flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-sm transition-colors",
                     activo
                       ? "bg-primary-50 font-semibold text-primary-600"
-                      : "text-ink hover:bg-app",
+                       : "text-ink hover:bg-primary-50",
                   )}
                 >
                   <span className="min-w-0 truncate">{opcion.etiqueta}</span>
@@ -136,7 +173,9 @@ export function Select({
             );
           })}
         </ul>
-      )}
+        );
+        return direccion === "arriba" ? createPortal(menu, document.body) : menu;
+      })()}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Building,
+  CheckCircle2,
   DoorStairwell,
   House,
   ShoppingBasket,
@@ -34,6 +35,7 @@ export function EnvioSheet({ abierto, onOpenChange, lineas, onEnviado }: EnvioSh
   const [departamento, setDepartamento] = useState<Departamento | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [envioRegistrado, setEnvioRegistrado] = useState<string | null>(null);
 
   function reiniciar() {
     setTorre(null);
@@ -87,6 +89,7 @@ export function EnvioSheet({ abierto, onOpenChange, lineas, onEnviado }: EnvioSh
     mutationFn: clientesApi.registrarEnvio,
     onSuccess: async () => {
       setError(null);
+      setEnvioRegistrado(departamento?.etiqueta ?? "");
       onOpenChange(false);
       onEnviado();
       await queryClient.invalidateQueries({ queryKey: ["clientes"] });
@@ -151,7 +154,8 @@ export function EnvioSheet({ abierto, onOpenChange, lineas, onEnviado }: EnvioSh
         : "Elige la torre";
 
   return (
-    <Sheet open={abierto} onOpenChange={onOpenChange}>
+    <>
+      <Sheet open={abierto} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" title="Envío" className="overflow-y-auto">
         <div className="mb-4 pr-10">
           <h3 className="text-lg font-bold tracking-tight text-ink">Envío</h3>
@@ -160,7 +164,7 @@ export function EnvioSheet({ abierto, onOpenChange, lineas, onEnviado }: EnvioSh
           </p>
         </div>
 
-        <div className="mb-4 rounded-field border border-line bg-app p-4">
+        <div className="mb-4 rounded-field bg-surface p-4">
           <p className="text-xs font-semibold uppercase text-ink-soft">Productos del ticket</p>
           <ul className="mt-2 space-y-1 text-sm text-ink-soft">
             {lineas.map((linea) => (
@@ -271,6 +275,27 @@ export function EnvioSheet({ abierto, onOpenChange, lineas, onEnviado }: EnvioSh
           {registrar.isPending ? "Registrando…" : "Confirmar envío"}
         </Button>
       </SheetContent>
-    </Sheet>
+      </Sheet>
+
+      <Sheet
+        open={envioRegistrado !== null}
+        onOpenChange={(estado) => !estado && setEnvioRegistrado(null)}
+      >
+        <SheetContent
+          side="center"
+          title="Envío registrado"
+          className="w-[min(92vw,420px)] rounded-3xl"
+        >
+          <div className="text-center">
+            <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-success/20 text-[#3d8f83]">
+              <CheckCircle2 size={22} />
+            </span>
+            <h3 className="mt-3 text-lg font-bold text-ink">Envío registrado</h3>
+            <p className="mt-1 text-sm text-ink-soft">Los productos fueron enviados a:</p>
+            <p className="mt-2 text-base font-bold text-ink">{envioRegistrado}</p>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

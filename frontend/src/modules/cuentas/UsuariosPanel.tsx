@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff, KeyRound, UserPlus } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Settings2, Trash2, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,10 +9,11 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { sesionApi, type CrearUsuario, type Usuario } from "@/lib/auth";
 
-export function UsuariosPanel() {
+export function UsuariosPanel({ onAbrirRoles }: { onAbrirRoles: () => void }) {
   const cliente = useQueryClient();
   const usuarios = useQuery({ queryKey: ["usuarios"], queryFn: sesionApi.usuarios });
   const roles = useQuery({ queryKey: ["roles"], queryFn: sesionApi.roles });
+  const sesion = useQuery({ queryKey: ["sesion"], queryFn: sesionApi.actual });
   const [modalAbierto, setModalAbierto] = useState(false);
   const [verClave, setVerClave] = useState(false);
   const [username, setUsername] = useState("");
@@ -21,7 +22,12 @@ export function UsuariosPanel() {
   const [restablecerUsuario, setRestablecerUsuario] = useState<Usuario | null>(null);
   const [nuevaPassword, setNuevaPassword] = useState("");
   const [verNuevaClave, setVerNuevaClave] = useState(false);
+  const [passwordCambiada, setPasswordCambiada] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [confirmacion, setConfirmacion] = useState<{
+    tipo: "estado" | "eliminar";
+    usuario: Usuario;
+  } | null>(null);
 
   const crear = useMutation({
     mutationFn: (datos: CrearUsuario) => sesionApi.crearUsuario(datos),
@@ -36,10 +42,29 @@ export function UsuariosPanel() {
     mutationFn: ({ id, password: clave }: { id: number; password: string }) =>
       sesionApi.restablecerPassword(id, clave),
     onSuccess: () => {
+      setPasswordCambiada(restablecerUsuario?.username ?? "");
       setRestablecerUsuario(null);
       setNuevaPassword("");
       setVerNuevaClave(false);
       setMensaje("Contraseña restablecida correctamente.");
+    },
+    onError: (fallo: Error) => setMensaje(fallo.message),
+  });
+  const cambiarEstado = useMutation({
+    mutationFn: (id: number) => sesionApi.cambiarEstado(id),
+    onSuccess: (usuario) => {
+      void cliente.invalidateQueries({ queryKey: ["usuarios"] });
+      setConfirmacion(null);
+      setMensaje(`Cuenta ${usuario.activo ? "activada" : "desactivada"} correctamente.`);
+    },
+    onError: (fallo: Error) => setMensaje(fallo.message),
+  });
+  const eliminar = useMutation({
+    mutationFn: (id: number) => sesionApi.eliminarUsuario(id),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ["usuarios"] });
+      setConfirmacion(null);
+      setMensaje("Cuenta eliminada correctamente.");
     },
     onError: (fallo: Error) => setMensaje(fallo.message),
   });
@@ -63,31 +88,33 @@ export function UsuariosPanel() {
     });
   }
 
-  const errorConsulta = usuarios.error ?? roles.error;
+  const errorConsulta = usuarios.error ?? roles.error ?? sesion.error;
+  const puedeGestionarCuentas = sesion.data?.principal === true;
 
   return (
     <Card>
       <CardHeader className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <CardTitle>Usuarios</CardTitle>
-          <p className="mt-1 text-sm text-ink-soft">
-            Cuentas con acceso al sistema y rol asignado.
-          </p>
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="self-start sm:self-auto"
-          aria-label="Nuevo usuario"
-          onClick={() => {
-            setMensaje(null);
-            setModalAbierto(true);
-          }}
-        >
-          <UserPlus />
-          <span className="hidden sm:inline">Nuevo usuario</span>
-        </Button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Button type="button" variant="secondary" size="sm" onClick={onAbrirRoles}>
+            <Settings2 />
+            <span className="hidden sm:inline">Roles y permisos</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            aria-label="Nuevo usuario"
+            onClick={() => {
+              setMensaje(null);
+              setModalAbierto(true);
+            }}
+          >
+            <UserPlus />
+            <span className="hidden sm:inline">Nuevo usuario</span>
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-5">
@@ -124,18 +151,31 @@ export function UsuariosPanel() {
                     )}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {usuario.principal && <Badge variant="default">Principal</Badge>}
-                  <Badge variant={usuario.activo ? "success" : "danger"}>
-                    {usuario.activo ? "Activo" : "Inactivo"}
-                  </Badge>
-                </div>
-                {!usuario.principal && (
-                  <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+                  <div className="flex flex-wrap gap-1">
+                   {usuario.principal && <Badge variant="default">Principal</Badge>}
+                   {puedeGestionarCuentas && !usuario.principal ? (
+                     <button
+                       type="button"
+                       aria-label={`Cambiar estado de ${usuario.username}`}
+                       onClick={() => setConfirmacion({ tipo: "estado", usuario })}
+                     >
+                       <Badge variant={usuario.activo ? "success" : "danger"}>
+                         {usuario.activo ? "Activo" : "Inactivo"}
+                       </Badge>
+                     </button>
+                   ) : (
+                     <Badge variant={usuario.activo ? "success" : "danger"}>
+                       {usuario.activo ? "Activo" : "Inactivo"}
+                     </Badge>
+                   )}
+                 </div>
+                 {puedeGestionarCuentas && !usuario.principal && (
+                   <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
                     <Button
                       type="button"
-                      variant="outline"
-                      size="sm"
+                      variant="secondary"
+                      size="icon"
+                      className="size-9"
                       disabled={restablecer.isPending}
                       aria-label={`Restablecer contraseña para ${usuario.username}`}
                       onClick={() => {
@@ -144,12 +184,22 @@ export function UsuariosPanel() {
                         setVerNuevaClave(false);
                         setRestablecerUsuario(usuario);
                       }}
-                    >
-                      <KeyRound />
-                      <span>Restablecer contraseña</span>
-                    </Button>
-                  </div>
-                )}
+                     >
+                       <KeyRound />
+                     </Button>
+                     <Button
+                       type="button"
+                       variant="danger"
+                       size="icon"
+                       className="size-9"
+                       aria-label={`Eliminar cuenta de ${usuario.username}`}
+                       onClick={() => setConfirmacion({ tipo: "eliminar", usuario })}
+                       disabled={eliminar.isPending}
+                     >
+                       <Trash2 />
+                     </Button>
+                   </div>
+                 )}
               </li>
             ))}
           </ul>
@@ -209,9 +259,10 @@ export function UsuariosPanel() {
                 <Select
                   id="nuevo-rol"
                   required
-                  value={rolId}
-                  onChange={setRolId}
-                  placeholder="Selecciona un rol"
+                   value={rolId}
+                   onChange={setRolId}
+                   direccion="arriba"
+                   placeholder="Selecciona un rol"
                   opciones={[
                     { valor: "", etiqueta: "Selecciona un rol" },
                     ...(roles.data ?? []).map((rol) => ({
@@ -294,6 +345,59 @@ export function UsuariosPanel() {
                 </Button>
               </div>
             </form>
+          </SheetContent>
+        )}
+      </Sheet>
+
+      <Sheet
+        open={passwordCambiada !== null}
+        onOpenChange={(abierto) => !abierto && setPasswordCambiada(null)}
+      >
+        <SheetContent
+          side="center"
+          title="Contraseña actualizada"
+          className="w-[min(92vw,400px)] rounded-3xl"
+        >
+          <div className="text-center">
+            <h3 className="text-lg font-bold text-ink">Contraseña actualizada</h3>
+            <p className="mt-2 text-sm text-ink-soft">
+              La contraseña de {passwordCambiada} se cambió correctamente.
+            </p>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet
+        open={confirmacion !== null}
+        onOpenChange={(abierto) => !abierto && setConfirmacion(null)}
+      >
+        {confirmacion && (
+          <SheetContent side="center" title="Confirmar acción" className="w-[min(92vw,400px)]">
+            <div className="space-y-5">
+              <div>
+                <h3 className="text-lg font-bold tracking-tight text-ink">¿Confirmar acción?</h3>
+                <p className="mt-2 text-sm text-ink-soft">
+                  {confirmacion.tipo === "estado"
+                    ? `La cuenta ${confirmacion.usuario.username} pasará a ${confirmacion.usuario.activo ? "inactiva" : "activa"}.`
+                    : `Se eliminará la cuenta ${confirmacion.usuario.username}. Esta acción no se puede deshacer.`}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Button type="button" variant="outline" onClick={() => setConfirmacion(null)}>
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  variant={confirmacion.tipo === "eliminar" ? "danger" : "default"}
+                  onClick={() => confirmacion.tipo === "estado"
+                    ? cambiarEstado.mutate(confirmacion.usuario.id)
+                    : eliminar.mutate(confirmacion.usuario.id)}
+                  disabled={cambiarEstado.isPending || eliminar.isPending}
+                >
+                  {cambiarEstado.isPending || eliminar.isPending ? "Guardando…" : "Confirmar"}
+                </Button>
+              </div>
+            </div>
           </SheetContent>
         )}
       </Sheet>

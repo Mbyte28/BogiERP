@@ -30,7 +30,10 @@ public class AuthService {
         Usuario usuario = usuarios.buscarPorUsername(solicitud.username().trim())
                 .orElseThrow(() -> Errores.unauthorized("Usuario o contraseña incorrectos"));
 
-        if (!usuario.activo || !BcryptUtil.matches(solicitud.password(), usuario.passwordHash)) {
+        if (!usuario.activo) {
+            throw Errores.unauthorized("El usuario está desactivado");
+        }
+        if (!BcryptUtil.matches(solicitud.password(), usuario.passwordHash)) {
             throw Errores.unauthorized("Usuario o contraseña incorrectos");
         }
 

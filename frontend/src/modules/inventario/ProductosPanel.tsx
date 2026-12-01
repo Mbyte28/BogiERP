@@ -142,7 +142,7 @@ export function ProductosPanel() {
           <CategoriasPanel categorias={categorias.data ?? []} />
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             aria-label="Registrar inventario"
             onClick={() => setRegistroAbierto(true)}
@@ -566,7 +566,7 @@ function Miniatura({ producto, grande = false }: { producto: Producto; grande?: 
   const [fallo, setFallo] = useState(false);
   return (
     <span
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-app text-primary-600 ${
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary-50 text-primary-600 ${
         grande ? "size-14" : "size-10"
       }`}
     >

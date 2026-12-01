@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +17,7 @@ export function RolesPanel() {
   const [nombre, setNombre] = useState("");
   const [modulosNuevos, setModulosNuevos] = useState<Set<ModuloKey>>(new Set());
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [rolBloqueado, setRolBloqueado] = useState<string | null>(null);
 
   const crear = useMutation({
     mutationFn: (datos: CrearRol) => sesionApi.crearRol(datos),
@@ -27,6 +28,21 @@ export function RolesPanel() {
       setMensaje("Rol creado correctamente.");
     },
     onError: (fallo: Error) => setMensaje(fallo.message),
+  });
+  const eliminar = useMutation({
+    mutationFn: (id: number) => sesionApi.eliminarRol(id),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ["roles"] });
+      setMensaje("Rol eliminado correctamente.");
+    },
+    onError: (fallo: Error, rolId) => {
+      if (fallo.message.toLowerCase().includes("usuarios asignados")) {
+        const rol = roles.data?.find((item) => item.id === rolId);
+        setRolBloqueado(rol?.nombre ?? "seleccionado");
+      } else {
+        setMensaje(fallo.message);
+      }
+    },
   });
 
   const principales = roles.data?.filter((rol) => rol.esPrincipal) ?? [];
@@ -52,7 +68,7 @@ export function RolesPanel() {
       </CardHeader>
 
       <CardContent className="space-y-6">
-        <form onSubmit={alCrear} className="grid gap-4 rounded-field border border-line bg-app p-4">
+        <form onSubmit={alCrear} className="grid gap-4 rounded-field bg-surface p-4">
           <div>
             <label htmlFor="nombre-rol" className="text-xs font-semibold text-ink">
               Nombre del rol
@@ -96,7 +112,7 @@ export function RolesPanel() {
         )}
 
         {principales.map((rol) => (
-          <div key={rol.id} className="flex flex-wrap items-center gap-2 rounded-field bg-app px-4 py-3">
+          <div key={rol.id} className="flex flex-wrap items-center gap-2 rounded-field bg-surface px-4 py-3">
             <span className="text-sm font-semibold text-ink">Rol principal: {rol.nombre}</span>
             <Badge>Principal</Badge>
             <p className="w-full text-xs text-ink-soft">
@@ -109,17 +125,34 @@ export function RolesPanel() {
           <p className="text-sm text-ink-soft">Cargando roles…</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
-            {configurables.map((rol) => (
-              <EditorRol key={rol.id} rol={rol} />
-            ))}
-          </ul>
-        )}
+              {configurables.map((rol) => (
+                <EditorRol key={rol.id} rol={rol} onEliminar={() => eliminar.mutate(rol.id)} />
+              ))}
+            </ul>
+          )}
       </CardContent>
+      {rolBloqueado && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
+          role="alertdialog"
+          aria-label="Rol no se puede eliminar"
+        >
+          <div className="w-full max-w-sm rounded-card bg-surface p-5 shadow-card">
+            <h3 className="text-lg font-bold text-ink">No se puede eliminar el rol</h3>
+            <p className="mt-2 text-sm text-ink-soft">
+              El rol {rolBloqueado} tiene cuentas asignadas. Elimina primero esas cuentas para poder borrar el rol.
+            </p>
+            <Button type="button" className="mt-5 w-full" onClick={() => setRolBloqueado(null)}>
+              Entendido
+            </Button>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
 
-function EditorRol({ rol }: { rol: Rol }) {
+function EditorRol({ rol, onEliminar }: { rol: Rol; onEliminar: () => void }) {
   const cliente = useQueryClient();
   const [abierto, setAbierto] = useState(false);
   const [seleccionados, setSeleccionados] = useState<Set<ModuloKey>>(
@@ -146,22 +179,37 @@ function EditorRol({ rol }: { rol: Rol }) {
 
   return (
     <li className="self-start rounded-field border border-line p-4">
-      <button
-        type="button"
-        aria-expanded={abierto}
-        aria-label={`${abierto ? "Ocultar" : "Ver"} permisos de ${rol.nombre}`}
-        onClick={() => setAbierto((actual) => !actual)}
-        className="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
-      >
-        <span className="text-sm font-semibold text-ink">{rol.nombre}</span>
-        {rol.esSistema && <Badge variant="outline">Por defecto</Badge>}
-        <ChevronDown
-          size={20}
-          strokeWidth={1.8}
-          aria-hidden="true"
-          className={cn("ml-auto shrink-0 text-ink-soft transition-transform", abierto && "rotate-180")}
-        />
-      </button>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-expanded={abierto}
+          aria-label={`${abierto ? "Ocultar" : "Ver"} permisos de ${rol.nombre}`}
+          onClick={() => setAbierto((actual) => !actual)}
+          className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-2 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+        >
+          <span className="text-sm font-semibold text-ink">{rol.nombre}</span>
+          {rol.esSistema && <Badge variant="outline">Por defecto</Badge>}
+          <ChevronDown
+            size={20}
+            strokeWidth={1.8}
+            aria-hidden="true"
+            className={cn("ml-auto shrink-0 text-ink-soft transition-transform", abierto && "rotate-180")}
+          />
+        </button>
+        <div className="shrink-0">
+          <button
+            type="button"
+            aria-label={`Eliminar rol ${rol.nombre}`}
+            onClick={(evento) => {
+              evento.stopPropagation();
+              onEliminar();
+            }}
+            className="flex size-9 items-center justify-center rounded-xl text-[#c75f53] hover:bg-danger/10"
+          >
+            <Trash2 size={17} />
+          </button>
+        </div>
+      </div>
 
       {abierto && (
         <>

@@ -3,6 +3,9 @@
 ERP para una tienda dentro de un condominio: inventario con costos y mermas,
 ventas con caja, fiados por departamento y dashboard de ganancias.
 
+Incluye control de usuarios y roles, historial de operaciones, gestión de
+envíos, pagos en efectivo/Yape/Plin y una interfaz responsive con tema lavanda.
+
 Monorepo con tres contenedores:
 
 - **frontend** — React 19 + Vite + TypeScript + Tailwind CSS + shadcn/ui (Nginx).
@@ -209,6 +212,19 @@ muestran "Acceso denegado" y un 401 global devuelve al usuario al login.
 
 Cada módulo se desarrolla en una rama `feature/<módulo>`, se prueba de punta a
 punta y se integra a `develop` mediante pull request.
+
+### Flujo de venta y pagos
+
+- Las ventas solicitan confirmación antes de registrarse.
+- Para **Transferencia** o **Ambos**, primero se selecciona Yape o Plin y luego
+  se confirma la venta.
+- Los envíos muestran confirmación con torre y departamento.
+- Las cuentas desactivadas muestran un mensaje específico en el inicio de sesión.
+
+### Ramas principales
+
+- `develop`: integración y validación de cambios.
+- `main`: versión estable publicada.
 
 ---
 

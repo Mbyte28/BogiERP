@@ -99,7 +99,7 @@ export default function CajaPage() {
                   className={`min-h-11 rounded-full px-5 text-sm font-semibold transition-colors ${
                     estadoSeleccionado === "abierta"
                       ? "bg-[#ac59db] text-white"
-                      : "text-ink-soft hover:bg-surface"
+                      : "text-ink-soft hover:bg-primary-50"
                   }`}
                 >
                   Caja abierta
@@ -114,7 +114,7 @@ export default function CajaPage() {
                   className={`min-h-11 rounded-full px-5 text-sm font-semibold transition-colors ${
                     estadoSeleccionado === "cerrar"
                       ? "bg-danger text-white"
-                      : "text-ink-soft hover:bg-surface"
+                      : "text-ink-soft hover:bg-primary-50"
                   }`}
                 >
                   Cerrar caja
@@ -161,7 +161,10 @@ export default function CajaPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setConfirmarCierre(false)}
+              onClick={() => {
+                setConfirmarCierre(false);
+                setEstadoSeleccionado("abierta");
+              }}
             >
               Cancelar
             </Button>

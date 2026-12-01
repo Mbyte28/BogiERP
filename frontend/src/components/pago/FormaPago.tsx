@@ -73,7 +73,7 @@ export function FormaPago({
               className={`min-h-11 flex-1 rounded-full px-2 text-xs font-semibold transition-colors ${
                 metodoPago === metodo.clave
                   ? "bg-primary-500 text-white"
-                  : "text-ink-soft hover:bg-surface"
+                  : "text-ink-soft hover:bg-primary-50"
               }`}
             >
               {metodo.nombre}

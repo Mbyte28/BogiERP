@@ -60,6 +60,7 @@ export interface Merma {
   id: number;
   productoId: number;
   productoNombre: string;
+  tipoVenta?: TipoVenta;
   cantidad: string;
   costoUnitario: string | null;
   total: string;

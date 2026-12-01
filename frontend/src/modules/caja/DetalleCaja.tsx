@@ -107,7 +107,7 @@ function BotonTab({
       aria-selected={activo}
       onClick={onClick}
       className={`min-h-11 rounded-full px-5 text-sm font-semibold transition-colors ${
-        activo ? "bg-primary-500 text-white" : "text-ink-soft hover:bg-surface"
+        activo ? "bg-primary-500 text-white" : "text-ink-soft hover:bg-primary-50"
       }`}
     >
       {nombre}
@@ -187,40 +187,53 @@ function VistaVentas({
   if (!ventas.length) {
     return <p className="py-8 text-center text-sm text-ink-soft">Aún no hay ventas en esta caja.</p>;
   }
+  const gananciaAcumulada = ventas.reduce(
+    (suma, venta) => suma + venta.items.reduce((total, item) => total + Number(item.ganancia ?? 0), 0),
+    0,
+  );
   return (
-    <ul className="space-y-3">
-      {ventas.map((venta) => (
-        <li key={venta.id} className="rounded-field border border-line bg-app p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-ink">{hora(venta.creadoEn)}</span>
-              <Badge variant={venta.metodoPago === "EFECTIVO" ? "default" : "info"}>
-                {METODOS[venta.metodoPago]}
-              </Badge>
-              {venta.medioTransferencia && (
-                <Badge variant="success">
-                  {venta.medioTransferencia === "YAPE" ? "Yape" : "Plin"}
+    <div>
+      <ul className="divide-y divide-line/70">
+        {ventas.map((venta) => (
+          <li key={venta.id} className="rounded-field bg-surface p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-ink">{hora(venta.creadoEn)}</span>
+                <Badge variant={venta.metodoPago === "EFECTIVO" ? "default" : "info"}>
+                  {METODOS[venta.metodoPago]}
                 </Badge>
-              )}
+                {venta.medioTransferencia && (
+                  <Badge variant="success">
+                    {venta.medioTransferencia === "YAPE" ? "Yape" : "Plin"}
+                  </Badge>
+                )}
+                {venta.usuarioNombre && (
+                  <span className="text-xs font-semibold text-ink-soft">{venta.usuarioNombre}</span>
+                )}
+              </div>
+              <span className="text-sm font-bold text-ink">{dinero(venta.total)}</span>
             </div>
-            <span className="text-sm font-bold text-ink">{dinero(venta.total)}</span>
-          </div>
-          <ul className="mt-3 space-y-1 border-t border-line pt-3 text-sm text-ink-soft">
-            {venta.items.map((item) => (
-              <li key={item.id} className="flex justify-between gap-3">
-                <span className="min-w-0 truncate">
-                  {cantidad(item.cantidad)} {item.tipoVenta === "KILO" ? "kg" : "uni."} ·{" "}
-                  {item.nombreProducto}
-                </span>
-                <span className="shrink-0 font-semibold text-ink">{dinero(item.subtotal)}</span>
-              </li>
-            ))}
-          </ul>
-          {Number(venta.vuelto) > 0 && (
-            <p className="mt-2 text-xs text-ink-soft">Vuelto: {dinero(venta.vuelto)}</p>
-          )}
-        </li>
-      ))}
-    </ul>
+            <ul className="mt-3 space-y-1 pt-3 text-sm text-ink-soft">
+              {venta.items.map((item) => (
+                <li key={item.id} className="flex justify-between gap-3">
+                  <span className="min-w-0 truncate">
+                    {cantidad(item.cantidad)} {item.tipoVenta === "KILO" ? "kg" : "uni."} ·{" "}
+                    {item.nombreProducto}
+                  </span>
+                  <span className="shrink-0 font-semibold text-ink">{dinero(item.subtotal)}</span>
+                </li>
+              ))}
+            </ul>
+            {Number(venta.vuelto) > 0 && (
+              <p className="mt-2 text-xs text-ink-soft">Vuelto: {dinero(venta.vuelto)}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-4 text-sm">
+        <span className="font-semibold text-ink-soft">Ganancia de la caja</span>
+        <span className="font-bold text-[#3d8f83]">{dinero(gananciaAcumulada)}</span>
+      </p>
+    </div>
   );
 }

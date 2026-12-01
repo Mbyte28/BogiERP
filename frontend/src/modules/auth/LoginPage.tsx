@@ -53,15 +53,16 @@ export default function LoginPage() {
     <div className="flex min-h-dvh flex-col items-center justify-center bg-app px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-8 flex justify-center">
-          <Brand />
+           <Brand
+             vertical
+             iconClassName="size-20"
+             nombreClassName="text-primary-600"
+           />
         </div>
 
         <Card>
           <CardContent className="px-6 py-7 sm:px-8">
             <h1 className="text-xl font-bold tracking-tight text-ink">Iniciar sesión</h1>
-            <p className="mt-1 text-sm text-ink-soft">
-              Ingresa con tu usuario para continuar al sistema.
-            </p>
 
             <form className="mt-6 space-y-4" onSubmit={alEnviar}>
               <div>
@@ -81,7 +82,7 @@ export default function LoginPage() {
                     required
                     value={username}
                     onChange={(evento) => setUsername(evento.target.value)}
-                    className="h-12 w-full rounded-field border border-line bg-app pl-11 pr-4 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                     className="h-12 w-full rounded-field border border-line bg-surface pl-11 pr-4 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                     placeholder="Tu usuario"
                   />
                 </div>
@@ -105,7 +106,7 @@ export default function LoginPage() {
                     required
                     value={password}
                     onChange={(evento) => setPassword(evento.target.value)}
-                    className="h-12 w-full rounded-field border border-line bg-app pl-11 pr-4 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                     className="h-12 w-full rounded-field border border-line bg-surface pl-11 pr-4 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                     placeholder="Tu contraseña"
                   />
                 </div>
@@ -124,9 +125,6 @@ export default function LoginPage() {
           </CardContent>
         </Card>
 
-        <p className="mt-6 text-center text-[11px] text-ink-soft">
-          Acceso interno · BogiCondominios
-        </p>
       </div>
     </div>
   );

@@ -110,7 +110,7 @@ export function MermaForm({
       </div>
 
       {producto && (
-        <p className="rounded-field bg-app px-4 py-3 text-sm text-ink-soft">
+        <p className="rounded-field bg-surface px-4 py-3 text-sm text-ink-soft">
           Stock disponible: <span className="font-semibold text-ink">{cantidad(producto.stock)}</span>
         </p>
       )}

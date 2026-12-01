@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Building,
+  CheckCircle2,
   ClipboardList,
   DoorStairwell,
   House,
@@ -12,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ElegirMedioSheet } from "@/components/pago/ElegirMedioSheet";
+import { ConfirmarVentaSheet } from "@/components/pago/ConfirmarVentaSheet";
 import { FormaPago } from "@/components/pago/FormaPago";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -155,6 +157,10 @@ export default function ClientesPage() {
   const [transferencia, setTransferencia] = useState("");
   const [periodoEnvios, setPeriodoEnvios] = useState<PeriodoEnvios>("mes");
   const [elegirMedio, setElegirMedio] = useState(false);
+  const [confirmarVenta, setConfirmarVenta] = useState(false);
+  const [medioPendiente, setMedioPendiente] = useState<MedioTransferencia | null>(null);
+  const [ventaFinalizada, setVentaFinalizada] = useState(false);
+  const [totalVentaFinalizada, setTotalVentaFinalizada] = useState(0);
 
   const [torresTexto, setTorresTexto] = useState("1");
   const [pisosTexto, setPisosTexto] = useState("1");
@@ -266,6 +272,7 @@ export default function ClientesPage() {
     mutationFn: ({ id, datos }: { id: number; datos: SolicitudPagoEnvio }) =>
       clientesApi.pagar(id, datos),
     onSuccess: async () => {
+      setTotalVentaFinalizada(totalPago);
       setEnvioPagando(null);
       setElegirMedio(false);
       setRecibido("");
@@ -273,6 +280,7 @@ export default function ClientesPage() {
       setTransferencia("");
       setErrorAccion(null);
       setAviso("Envío pagado y venta registrada.");
+      setVentaFinalizada(true);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["clientes"] }),
         queryClient.invalidateQueries({ queryKey: ["caja"] }),
@@ -334,33 +342,44 @@ export default function ClientesPage() {
 
   function confirmarPago() {
     if (!envioPagando || !puedePagar) return;
-    if (metodoPago === "TRANSFERENCIA" || metodoPago === "AMBOS") {
-      setErrorAccion(null);
+    if (metodoPago === "EFECTIVO") {
+      setConfirmarVenta(true);
+    } else {
       setElegirMedio(true);
-      return;
     }
-    pagar.mutate({
-      id: envioPagando.id,
-      datos: {
-        metodoPago,
-        efectivoRecibido: Number(recibido),
-        montoEfectivo: null,
-        medioTransferencia: null,
-      },
-    });
+  }
+
+  function procesarPago() {
+    if (!envioPagando || !puedePagar) return;
+    setConfirmarVenta(false);
+    if (metodoPago === "EFECTIVO") {
+      pagar.mutate({
+        id: envioPagando.id,
+        datos: {
+          metodoPago,
+          efectivoRecibido: Number(recibido),
+          montoEfectivo: null,
+          medioTransferencia: null,
+        },
+      });
+    } else if (medioPendiente) {
+      pagar.mutate({
+        id: envioPagando.id,
+        datos: {
+          metodoPago,
+          efectivoRecibido: null,
+          montoEfectivo: metodoPago === "AMBOS" ? Number(efectivo) : null,
+          medioTransferencia: medioPendiente,
+        },
+      });
+    }
   }
 
   function confirmarMedio(medio: MedioTransferencia) {
     if (!envioPagando) return;
-    pagar.mutate({
-      id: envioPagando.id,
-      datos: {
-        metodoPago,
-        efectivoRecibido: metodoPago === "EFECTIVO" ? Number(recibido) : null,
-        montoEfectivo: metodoPago === "AMBOS" ? Number(efectivo) : null,
-        medioTransferencia: medio,
-      },
-    });
+    setElegirMedio(false);
+    setMedioPendiente(medio);
+    setConfirmarVenta(true);
   }
 
   function enviarConfiguracion(evento: FormEvent<HTMLFormElement>) {
@@ -520,10 +539,14 @@ export default function ClientesPage() {
                   id="config-torres"
                   type="number"
                   min="1"
+                  step="1"
+                  inputMode="numeric"
                   required
                   value={torresTexto}
-                  onChange={(evento) => setTorresTexto(evento.target.value)}
-                  className={cn(ESTILO_CAMPO, "mt-2")}
+                  onChange={(evento) => {
+                    if (/^\d*$/.test(evento.target.value)) setTorresTexto(evento.target.value);
+                  }}
+                   className={cn(ESTILO_CAMPO, "mt-2 bg-surface")}
                 />
               </div>
               <div>
@@ -534,10 +557,14 @@ export default function ClientesPage() {
                   id="config-pisos"
                   type="number"
                   min="1"
+                  step="1"
+                  inputMode="numeric"
                   required
                   value={pisosTexto}
-                  onChange={(evento) => setPisosTexto(evento.target.value)}
-                  className={cn(ESTILO_CAMPO, "mt-2")}
+                  onChange={(evento) => {
+                    if (/^\d*$/.test(evento.target.value)) setPisosTexto(evento.target.value);
+                  }}
+                   className={cn(ESTILO_CAMPO, "mt-2 bg-surface")}
                 />
               </div>
               <div>
@@ -549,10 +576,14 @@ export default function ClientesPage() {
                   type="number"
                   min="1"
                   max="99"
+                  step="1"
+                  inputMode="numeric"
                   required
                   value={deptosTexto}
-                  onChange={(evento) => setDeptosTexto(evento.target.value)}
-                  className={cn(ESTILO_CAMPO, "mt-2")}
+                  onChange={(evento) => {
+                    if (/^\d*$/.test(evento.target.value)) setDeptosTexto(evento.target.value);
+                  }}
+                   className={cn(ESTILO_CAMPO, "mt-2 bg-surface")}
                 />
               </div>
               {errorConfig && (
@@ -572,11 +603,6 @@ export default function ClientesPage() {
 
   const nivelActual = torre === null ? torres : piso === null ? pisos : departamentos;
   const items = cuadros();
-  const totalDepartamentosNivel = piso !== null
-    ? (departamentos.data?.length ?? 0)
-    : torre !== null
-      ? (pisos.data?.reduce((total, item) => total + item.departamentos, 0) ?? 0)
-      : (config.data?.totalDepartamentos ?? 0);
   const titulo = piso !== null
     ? `Torre ${torre} · Piso ${piso}`
     : torre !== null
@@ -585,19 +611,12 @@ export default function ClientesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
         <div>
           {titulo && (
             <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">{titulo}</h2>
           )}
-          <p className="mt-1 text-sm text-ink-soft">
-             {totalDepartamentosNivel} departamentos.
-          </p>
         </div>
-           <Button type="button" size="sm" aria-label="Sistema de torres" onClick={abrirEditor}>
-            <Settings2 />
-            Sistema de torres
-        </Button>
       </div>
 
       {aviso && hoja === null && (
@@ -621,7 +640,7 @@ export default function ClientesPage() {
                </span>
              </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+           <div className="flex shrink-0 items-center gap-2">
             {torre !== null && (
               <Button
                 type="button"
@@ -635,11 +654,14 @@ export default function ClientesPage() {
                   {piso !== null ? "Volver a pisos" : "Volver a torres"}
                 </span>
               </Button>
-            )}
-            <Button
+             )}
+             <Button type="button" variant="secondary" size="sm" aria-label="Sistema de torres" onClick={abrirEditor}>
+               <Settings2 />
+               <span className="hidden sm:inline">Sistema de torres</span>
+             </Button>
+             <Button
               type="button"
-              variant="secondary"
-              size="sm"
+               size="sm"
               aria-label="Revisar envíos"
               onClick={() => {
                 setAviso(null);
@@ -729,7 +751,7 @@ export default function ClientesPage() {
                        className={`min-h-11 flex-1 rounded-full px-3 text-xs font-semibold capitalize transition-colors sm:flex-none ${
                          periodoEnvios === periodo
                            ? "bg-primary-500 text-white"
-                           : "text-ink-soft hover:bg-surface"
+                            : "text-ink-soft hover:bg-primary-50"
                        }`}
                      >
                        {periodo}
@@ -766,7 +788,7 @@ export default function ClientesPage() {
              {hoja.tipo === "deudas" && (
                <div className="space-y-4">
                   <div>
-                   <div role="group" aria-label="Periodo de envíos" className="flex gap-2 rounded-full bg-app p-1">
+                     <div role="group" aria-label="Periodo de envíos" className="flex w-full gap-2 rounded-full bg-app p-1 sm:w-full">
                      {(["dia", "semana", "mes"] as const).map((periodo) => (
                        <button
                          key={periodo}
@@ -774,7 +796,7 @@ export default function ClientesPage() {
                          aria-pressed={periodoEnvios === periodo}
                          onClick={() => setPeriodoEnvios(periodo)}
                          className={`min-h-11 flex-1 rounded-full px-3 text-xs font-semibold capitalize transition-colors ${
-                           periodoEnvios === periodo ? "bg-primary-500 text-white" : "text-ink-soft hover:bg-surface"
+                            periodoEnvios === periodo ? "bg-primary-500 text-white" : "text-ink-soft hover:bg-primary-50"
                          }`}
                        >
                          {periodo}
@@ -871,6 +893,26 @@ export default function ClientesPage() {
         onCerrar={() => setElegirMedio(false)}
       />
 
+      <ConfirmarVentaSheet
+        abierto={confirmarVenta}
+        total={totalPago}
+        onConfirmar={procesarPago}
+        onCerrar={() => setConfirmarVenta(false)}
+      />
+
+      <Sheet open={ventaFinalizada} onOpenChange={(estado) => !estado && setVentaFinalizada(false)}>
+        <SheetContent side="center" title="Venta finalizada" className="w-[min(92vw,380px)] rounded-3xl">
+          <div className="text-center">
+            <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-success/20 text-[#3d8f83]">
+              <CheckCircle2 size={22} />
+            </span>
+            <h3 className="mt-3 text-lg font-bold text-ink">Venta finalizada</h3>
+            <p className="mt-1 text-sm text-ink-soft">Total cobrado</p>
+            <p className="mt-1 text-3xl font-bold text-ink">{dinero(totalVentaFinalizada)}</p>
+          </div>
+        </SheetContent>
+      </Sheet>
+
       <Sheet
         open={editando}
         onOpenChange={(abierto) => {
@@ -901,9 +943,13 @@ export default function ClientesPage() {
                   id="editar-torres"
                   type="number"
                   min="1"
+                  step="1"
+                  inputMode="numeric"
                   required
                   value={editarTorres}
-                  onChange={(evento) => setEditarTorres(evento.target.value)}
+                  onChange={(evento) => {
+                    if (/^\d*$/.test(evento.target.value)) setEditarTorres(evento.target.value);
+                  }}
                   className={cn(ESTILO_CAMPO, "mt-2")}
                 />
               </div>
@@ -915,9 +961,13 @@ export default function ClientesPage() {
                   id="editar-pisos"
                   type="number"
                   min="1"
+                  step="1"
+                  inputMode="numeric"
                   required
                   value={editarPisos}
-                  onChange={(evento) => setEditarPisos(evento.target.value)}
+                  onChange={(evento) => {
+                    if (/^\d*$/.test(evento.target.value)) setEditarPisos(evento.target.value);
+                  }}
                   className={cn(ESTILO_CAMPO, "mt-2")}
                 />
               </div>
@@ -930,9 +980,13 @@ export default function ClientesPage() {
                   type="number"
                   min="1"
                   max="99"
+                  step="1"
+                  inputMode="numeric"
                   required
                   value={editarDeptos}
-                  onChange={(evento) => setEditarDeptos(evento.target.value)}
+                  onChange={(evento) => {
+                    if (/^\d*$/.test(evento.target.value)) setEditarDeptos(evento.target.value);
+                  }}
                   className={cn(ESTILO_CAMPO, "mt-2")}
                 />
               </div>

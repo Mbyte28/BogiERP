@@ -242,8 +242,10 @@ describe("VentaPage", () => {
 
     expect(screen.getByText(/Vuelto a dar/)).toHaveTextContent(/14\.50/);
     fireEvent.click(screen.getByRole("button", { name: "Finalizar venta" }));
+    const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
 
-    const dialogo = await screen.findByRole("dialog", { name: "Venta registrada" });
+    const dialogo = await screen.findByRole("dialog", { name: "Venta finalizada" });
     expect(within(dialogo).getByText(/14\.50/)).toBeInTheDocument();
 
     const llamada = peticiones.mock.calls.find(
@@ -284,6 +286,8 @@ describe("VentaPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar Leche entera" }));
     fireEvent.change(screen.getByLabelText("Recibido"), { target: { value: "20" } });
     fireEvent.click(screen.getByRole("button", { name: "Finalizar venta" }));
+    const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Producto no encontrado");
     await waitFor(() => {
@@ -304,7 +308,10 @@ describe("VentaPage", () => {
     const medio = await screen.findByRole("dialog", { name: "Yape o Plin" });
     fireEvent.click(within(medio).getByRole("button", { name: "Yape" }));
 
-    await screen.findByRole("dialog", { name: "Venta registrada" });
+    const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
+
+    await screen.findByRole("dialog", { name: "Venta finalizada" });
     const llamada = peticiones.mock.calls.find(
       ([url, init]) => url.includes("/ventas") && init?.method === "POST",
     );
@@ -334,7 +341,10 @@ describe("VentaPage", () => {
     const medio = await screen.findByRole("dialog", { name: "Yape o Plin" });
     fireEvent.click(within(medio).getByRole("button", { name: "Plin" }));
 
-    await screen.findByRole("dialog", { name: "Venta registrada" });
+    const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
+
+    await screen.findByRole("dialog", { name: "Venta finalizada" });
     const llamada = peticiones.mock.calls.find(
       ([url, init]) => url.includes("/ventas") && init?.method === "POST",
     );
@@ -470,6 +480,7 @@ describe("VentaPage", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Envío" })).not.toBeInTheDocument(),
     );
+    fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.getByRole("button", { name: "Envío" })).toBeDisabled();
   });
 

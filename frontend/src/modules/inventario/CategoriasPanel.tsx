@@ -65,7 +65,7 @@ export function CategoriasPanel({ categorias }: { categorias: Categoria[] }) {
     <>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         onClick={() => setAbierto(true)}
         aria-label="Gestionar categorías"
@@ -108,7 +108,7 @@ export function CategoriasPanel({ categorias }: { categorias: Categoria[] }) {
               </Campo>
               <div className="min-w-0 sm:col-span-2">
                 <p className="text-xs font-semibold text-ink">Icono</p>
-                <div className="mt-2 grid max-h-64 grid-cols-6 gap-2 overflow-y-auto rounded-field border border-line bg-app p-2 sm:max-h-none sm:grid-cols-10">
+                <div className="mt-2 grid max-h-64 grid-cols-6 gap-2 overflow-y-auto rounded-field bg-app p-2 sm:max-h-none sm:grid-cols-10">
                   {ICONOS_CATEGORIA.map(({ clave, etiqueta, Icono }) => {
                     const activo = icono === clave;
                     return (

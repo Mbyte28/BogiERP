@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api";
 import {
@@ -157,11 +158,11 @@ export function RegistrarInventarioSheet({
         <form onSubmit={alEnviar} className="shrink-0 space-y-3 border-t border-line pt-4">
           <div className="max-h-[34dvh] min-h-16 overflow-y-auto pr-1">
             {lineas.length > 0 && (
-              <ul className="space-y-3">
+              <ul className="divide-y divide-line/70">
                 {lineas.map((linea) => (
                   <li
                     key={linea.producto.id}
-                    className="rounded-xl border border-line bg-app p-3"
+                    className="rounded-xl bg-surface p-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -210,15 +211,15 @@ export function RegistrarInventarioSheet({
                         id={`vencimiento-${linea.producto.id}`}
                         label="Fecha de vencimiento (opcional)"
                       >
-                        <input
+                        <DatePicker
                           id={`vencimiento-${linea.producto.id}`}
                           aria-label={`Fecha de vencimiento de ${linea.producto.nombre}`}
-                          type="date"
                           value={linea.fechaVencimiento}
-                          onChange={(evento) =>
-                            cambiarCampo(linea.producto.id, "fechaVencimiento", evento.target.value)
+                          flotante
+                          onChange={(valor) =>
+                            cambiarCampo(linea.producto.id, "fechaVencimiento", valor)
                           }
-                          className={ESTILO_CAMPO}
+                          className="h-12"
                         />
                       </Campo>
                       <Campo

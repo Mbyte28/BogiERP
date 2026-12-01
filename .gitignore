@@ -39,6 +39,10 @@ desktop.ini
 # Salidas generadas por /graphify (se consultan en local)
 graphify-out/
 
+# Pruebas de carga locales (no forman parte del despliegue)
+docker-compose.stress.yml
+scripts/stress-readonly.mjs
+
 # =========================================================
 #  Logs
 # =========================================================

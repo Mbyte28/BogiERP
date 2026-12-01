@@ -62,6 +62,28 @@ public class UsuarioService {
         return aRespuesta(usuario);
     }
 
+    @Transactional
+    public UsuarioResponse cambiarEstado(Long id) {
+        Usuario usuario = usuarios.findByIdOptional(id)
+                .orElseThrow(() -> Errores.notFound("El usuario no existe"));
+        if (usuario.rol.esPrincipal) {
+            throw Errores.forbidden("El usuario principal no se puede desactivar");
+        }
+        usuario.activo = !usuario.activo;
+        usuario.actualizadoEn = Instant.now();
+        return aRespuesta(usuario);
+    }
+
+    @Transactional
+    public void eliminar(Long id) {
+        Usuario usuario = usuarios.findByIdOptional(id)
+                .orElseThrow(() -> Errores.notFound("El usuario no existe"));
+        if (usuario.rol.esPrincipal) {
+            throw Errores.forbidden("El usuario principal no se puede eliminar");
+        }
+        usuarios.delete(usuario);
+    }
+
     private UsuarioResponse aRespuesta(Usuario usuario) {
         return new UsuarioResponse(
                 usuario.id,

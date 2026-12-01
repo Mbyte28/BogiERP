@@ -73,6 +73,19 @@ public class RolService {
         return aRespuesta(rol, seleccionados);
     }
 
+    @Transactional
+    public void eliminar(Long rolId) {
+        Rol rol = roles.findByIdOptional(rolId)
+                .orElseThrow(() -> Errores.notFound("El rol no existe"));
+        if (rol.esPrincipal || rol.esSistema) {
+            throw Errores.forbidden("Este rol no se puede eliminar");
+        }
+        if (Usuario.count("rol.id", rolId) > 0) {
+            throw Errores.conflict("Elimina primero todos los usuarios asignados a este rol");
+        }
+        roles.delete(rol);
+    }
+
     private Set<Modulo> modulosValidos(Set<Modulo> solicitados) {
         Set<Modulo> seleccionados = EnumSet.noneOf(Modulo.class);
         if (solicitados != null) {

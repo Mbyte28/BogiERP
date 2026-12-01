@@ -330,7 +330,7 @@ function TarjetaProducto({
   const fuente = urlImagen(producto.imagen);
   return (
     <li
-      className={`flex h-full min-h-[210px] min-w-0 flex-col rounded-field border bg-app p-3 ${
+      className={`flex h-full min-h-[210px] min-w-0 flex-col rounded-field border border-line bg-primary-50 p-3 ${
         seleccionado ? "border-primary-500 ring-2 ring-primary-500/30" : "border-line"
       }`}
     >
@@ -343,11 +343,11 @@ function TarjetaProducto({
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-ink">{producto.nombre}</p>
-          <p className="mt-0.5 text-xs text-ink-soft">
+           <p className="truncate text-sm font-bold text-ink">{producto.nombre}</p>
+           <p className="mt-0.5 text-xs text-ink-soft">
             {producto.categoriaNombre ?? "Sin categoría"}
           </p>
-          <p className="mt-1 text-sm font-bold text-primary-600">
+           <p className="mt-1 text-sm font-bold text-primary-600">
             {dinero(producto.precioVenta)}
           </p>
         </div>
@@ -359,7 +359,7 @@ function TarjetaProducto({
         {producto.masVendido && <Badge variant="default">Más vendido</Badge>}
         {producto.sinCosto && <Badge variant="warning">Sin costo</Badge>}
       </div>
-      <p className="mt-2 min-h-4 text-xs text-ink-soft">
+       <p className="mt-2 min-h-4 text-xs text-ink-soft">
         Stock: {cantidad(producto.stock)} {unidad(producto)} · Vendido:{" "}
         {cantidad(producto.cantidadVendida)} {unidad(producto)}
       </p>

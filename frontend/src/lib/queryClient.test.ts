@@ -9,7 +9,7 @@ describe("crearQueryClient", () => {
     expect(opciones?.refetchInterval).toBe(REFRESCO_AUTOMATICO);
     expect(opciones?.refetchOnWindowFocus).toBe(true);
     expect(opciones?.refetchOnReconnect).toBe(true);
-    expect(opciones?.staleTime).toBe(0);
+    expect(opciones?.staleTime).toBe(15_000);
     cliente.clear();
   });
 });

@@ -45,6 +45,20 @@ const MESES = [
   "Nov",
   "Dic",
 ];
+const MESES_COMPLETOS = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
 
 const ANIO_ACTUAL = new Date().getFullYear();
 
@@ -207,7 +221,13 @@ export default function DashboardPage() {
   });
   const serie = mensuales.data ?? [];
   const ultimoMes = serie.at(-1)?.mes ?? null;
-  const mesActivo = mesSeleccionado || ultimoMes;
+  const mesActivo = mesSeleccionado || (
+    periodo === "meses" && valorPeriodo === 1
+      ? ultimoMesCerrado && anioSeleccionado === Number(ultimoMesCerrado.slice(0, 4))
+        ? ultimoMesCerrado
+        : `${anioSeleccionado}-12`
+      : ultimoMes
+  );
   const desde = serie[0] ? inicioDeMes(serie[0].mes) : undefined;
   const hasta = ultimoMes ? finDeMes(ultimoMes) : undefined;
 
@@ -275,7 +295,10 @@ export default function DashboardPage() {
     setPeriodosActivos(seleccionados);
     localStorage.setItem("dashboard-periodos", JSON.stringify(seleccionados));
     const anio = Number(anioEditado);
-    if (Number.isInteger(anio) && anio >= 2000 && anio <= 2100) setAnioSeleccionado(anio);
+    if (Number.isInteger(anio) && anio >= 2000 && anio <= 2100) {
+      setAnioSeleccionado(anio);
+      setMesSeleccionado(null);
+    }
     if (!seleccionados.includes(opcion)) {
       setOpcion(seleccionados[0]);
       setMesSeleccionado(null);
@@ -295,15 +318,13 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-ink-soft">
-          Acumulado del periodo ({resumen.data?.desde ?? desde} al {resumen.data?.hasta ?? hasta}).
-        </p>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
+      <div className="flex flex-wrap items-center justify-end gap-3">
+         <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+           <Button
+             type="button"
+             variant="outline"
+             size="icon"
+              className="bg-surface text-ink hover:bg-primary-50 hover:text-ink"
             onClick={abrirConfiguracion}
             aria-label="Configurar periodos"
             title="Configurar periodos"
@@ -329,7 +350,7 @@ export default function DashboardPage() {
           {periodo === "meses" && valorPeriodo === 1 && (
             <>
               {mesActivo && (
-                <span className="order-3 text-sm font-semibold text-ink-soft">{mesActivo.slice(0, 4)}</span>
+                <span className="order-3 text-sm font-bold text-ink">{mesActivo.slice(0, 4)}</span>
               )}
               <Select
                 ariaLabel="Mes"
@@ -338,10 +359,10 @@ export default function DashboardPage() {
                 disabled={!serie.length}
                 onChange={setMesSeleccionado}
                 placeholder="Selecciona un mes"
-                opciones={serie.map((punto) => ({
-                  valor: punto.mes,
-                  etiqueta: MESES[Number(punto.mes.split("-")[1]) - 1] ?? punto.mes,
-                }))}
+                 opciones={MESES_COMPLETOS.map((nombre, indice) => ({
+                   valor: `${anioSeleccionado}-${String(indice + 1).padStart(2, "0")}`,
+                   etiqueta: nombre,
+                 }))}
               />
             </>
           )}
@@ -370,7 +391,7 @@ export default function DashboardPage() {
                 max="2100"
                 value={anioEditado}
                 onChange={(evento) => setAnioEditado(evento.target.value)}
-                className="h-11 rounded-field border border-line bg-app px-3 text-sm font-normal text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                className="h-11 rounded-field border border-line bg-surface px-3 text-sm font-normal text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
               />
             </label>
             <div className="grid gap-2">
@@ -437,9 +458,6 @@ export default function DashboardPage() {
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>Ventas mensuales</CardTitle>
-                <p className="text-sm text-ink-soft">
-                  Evolución de las ventas y la ganancia neta en el periodo elegido.
-                </p>
               </CardHeader>
               <CardContent>
                 <div className="h-64 w-full sm:h-72">
@@ -495,7 +513,6 @@ export default function DashboardPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Productos con más merma</CardTitle>
-                <p className="text-sm text-ink-soft">Pérdida por merma del periodo.</p>
               </CardHeader>
               <CardContent>
                 {dona.length ? (

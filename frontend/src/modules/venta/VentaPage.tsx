@@ -7,6 +7,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ElegirMedioSheet } from "@/components/pago/ElegirMedioSheet";
+import { ConfirmarVentaSheet } from "@/components/pago/ConfirmarVentaSheet";
 import { FormaPago } from "@/components/pago/FormaPago";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,8 @@ export default function VentaPage() {
   const [transferencia, setTransferencia] = useState("");
   const [ticketAbierto, setTicketAbierto] = useState(false);
   const [elegirMedio, setElegirMedio] = useState(false);
+  const [confirmarVenta, setConfirmarVenta] = useState(false);
+  const [medioPendiente, setMedioPendiente] = useState<MedioTransferencia | null>(null);
   const [ventaExitosa, setVentaExitosa] = useState<VentaResponse | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [envioAbierto, setEnvioAbierto] = useState(false);
@@ -142,6 +145,15 @@ export default function VentaPage() {
   function finalizar() {
     setMensaje(null);
     if (!puedeFinalizar) return;
+    if (metodoPago === "EFECTIVO") {
+      setConfirmarVenta(true);
+    } else {
+      setElegirMedio(true);
+    }
+  }
+
+  function procesarFinalizacion() {
+    setConfirmarVenta(false);
     setTicketAbierto(false);
     if (metodoPago === "EFECTIVO") {
       registrar.mutate({
@@ -153,22 +165,23 @@ export default function VentaPage() {
         efectivoRecibido: recibidoNumero,
         medioTransferencia: null,
       });
-    } else {
-      setElegirMedio(true);
+    } else if (medioPendiente) {
+      registrar.mutate({
+        items: lineas.map((linea) => ({
+          productoId: linea.producto.id,
+          cantidad: linea.cantidad,
+        })),
+        metodoPago,
+        montoEfectivo: metodoPago === "AMBOS" ? efectivoNumero : null,
+        medioTransferencia: medioPendiente,
+      });
     }
   }
 
   function confirmarMedio(medio: MedioTransferencia) {
     setElegirMedio(false);
-    registrar.mutate({
-      items: lineas.map((linea) => ({
-        productoId: linea.producto.id,
-        cantidad: linea.cantidad,
-      })),
-      metodoPago,
-      montoEfectivo: metodoPago === "AMBOS" ? efectivoNumero : null,
-      medioTransferencia: medio,
-    });
+    setMedioPendiente(medio);
+    setConfirmarVenta(true);
   }
 
   const ticket = (idBase: string) => (
@@ -246,20 +259,27 @@ export default function VentaPage() {
         onCerrar={() => setElegirMedio(false)}
       />
 
+      <ConfirmarVentaSheet
+        abierto={confirmarVenta}
+        total={total}
+        onConfirmar={procesarFinalizacion}
+        onCerrar={() => setConfirmarVenta(false)}
+      />
+
       <Sheet
         open={ventaExitosa !== null}
         onOpenChange={(estado) => !estado && setVentaExitosa(null)}
       >
         <SheetContent
           side="bottom"
-          title="Venta registrada"
-          className="p-4 sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-1/2 sm:h-auto sm:w-[min(100%,420px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
+          title="Venta finalizada"
+          className="p-4 sm:bottom-auto sm:left-1/2 sm:right-auto sm:top-1/2 sm:h-fit sm:w-[min(100%,420px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
         >
           <div className="text-center">
             <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-success/20 text-[#3d8f83]">
               <CheckCircle2 size={20} />
             </span>
-            <h3 className="mt-3 text-lg font-bold text-ink">Venta registrada</h3>
+            <h3 className="mt-3 text-lg font-bold text-ink">Venta finalizada</h3>
             <p className="mt-1 text-sm text-ink-soft">Total cobrado</p>
             <p className="mt-1 text-3xl font-bold text-ink">
               {dinero(ventaExitosa?.total)}

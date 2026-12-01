@@ -1,32 +1,25 @@
 import { useState } from "react";
-import { CircleUserRound, LogOut, Menu } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { LogOut, Menu } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { modulosVisibles } from "@/lib/auth";
-import { moduloPorRuta } from "@/lib/navigation";
 import { Brand } from "./Brand";
 import { SidebarNavItem } from "./NavItem";
 
 export function Topbar() {
   const { sesion, cerrarSesion } = useAuth();
-  const { pathname } = useLocation();
   const navegar = useNavigate();
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const modulo = moduloPorRuta(pathname);
   const modulos = modulosVisibles(sesion);
-
-  const titulo = modulo?.nombre ?? "Página no encontrada";
-  const descripcion =
-    modulo?.descripcion ?? "Revisa la dirección o vuelve al dashboard.";
   async function alCerrarSesion() {
     await cerrarSesion();
     navegar("/login", { replace: true });
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line/60 bg-app/85 backdrop-blur-md">
+    <header className="sticky top-0 z-30 bg-app/85 backdrop-blur-md lg:hidden">
       <div className="mx-auto flex min-h-16 w-full max-w-[1440px] items-center gap-3 px-4 py-3 sm:px-6 lg:min-h-20 lg:px-8">
         <button
           type="button"
@@ -37,36 +30,6 @@ export function Topbar() {
           <Menu size={22} strokeWidth={1.8} />
         </button>
 
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-bold tracking-tight text-ink sm:text-xl">
-            {titulo}
-          </h1>
-          <p className="hidden truncate text-xs text-ink-soft sm:block">{descripcion}</p>
-        </div>
-
-        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-          <div className="hidden text-right sm:block">
-            <p className="text-sm font-semibold leading-tight text-ink">
-              {sesion?.username ?? "Usuario"}
-            </p>
-            <p className="text-[11px] text-ink-soft">{sesion?.rol ?? ""}</p>
-          </div>
-          <CircleUserRound
-            className="size-10 shrink-0 text-primary-600"
-            strokeWidth={1.7}
-            aria-hidden="true"
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={alCerrarSesion}
-            aria-label="Cerrar sesión"
-            title="Cerrar sesión"
-          >
-            <LogOut />
-          </Button>
-        </div>
       </div>
 
       <Sheet open={menuAbierto} onOpenChange={setMenuAbierto}>

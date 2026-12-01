@@ -17,5 +17,6 @@ public record VentaResponse(
         BigDecimal vuelto,
         MedioTransferencia medioTransferencia,
         Instant creadoEn,
+        String usuarioNombre,
         List<VentaItemResponse> items) {
 }

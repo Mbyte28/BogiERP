@@ -9,6 +9,7 @@ import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -48,5 +49,12 @@ public class RolResource {
             @PathParam("id") Long id,
             @Valid ActualizarModulosRequest solicitud) {
         return servicio.actualizarModulos(id, solicitud);
+    }
+
+    @DELETE
+    @Path("/{id}")
+    public Response eliminar(@PathParam("id") Long id) {
+        servicio.eliminar(id);
+        return Response.noContent().build();
     }
 }

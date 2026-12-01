@@ -26,6 +26,9 @@ public class Venta extends PanacheEntityBase {
     @Column(name = "usuario_id", nullable = false)
     public Long usuarioId;
 
+    @Column(name = "usuario_nombre", nullable = false, length = 60)
+    public String usuarioNombre;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "metodo_pago", nullable = false, length = 15)
     public MetodoPago metodoPago;

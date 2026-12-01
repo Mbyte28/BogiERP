@@ -9,8 +9,10 @@ import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -47,5 +49,18 @@ public class UsuarioResource {
             @PathParam("id") Long id,
             @Valid RestablecerPasswordRequest solicitud) {
         return servicio.restablecerPassword(id, solicitud);
+    }
+
+    @PUT
+    @Path("/{id}/estado")
+    public UsuarioResponse cambiarEstado(@PathParam("id") Long id) {
+        return servicio.cambiarEstado(id);
+    }
+
+    @DELETE
+    @Path("/{id}")
+    public Response eliminar(@PathParam("id") Long id) {
+        servicio.eliminar(id);
+        return Response.noContent().build();
     }
 }

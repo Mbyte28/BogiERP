@@ -11,6 +11,7 @@ import com.tuempresa.sistema.caja.Caja;
 import com.tuempresa.sistema.caja.CajaRepository;
 import com.tuempresa.sistema.common.error.Errores;
 import com.tuempresa.sistema.common.security.UsuarioActual;
+import com.tuempresa.sistema.cuentas.UsuarioRepository;
 import com.tuempresa.sistema.inventario.MovimientoStock;
 import com.tuempresa.sistema.inventario.LoteInventarioService;
 import com.tuempresa.sistema.inventario.Producto;
@@ -67,6 +68,9 @@ public class FiadoService {
 
     @Inject
     UsuarioActual usuarioActual;
+
+    @Inject
+    UsuarioRepository usuarios;
 
     @Transactional
     public List<FiadoResponse> registrar(CrearFiadoRequest solicitud) {
@@ -180,6 +184,9 @@ public class FiadoService {
         Venta venta = new Venta();
         venta.cajaId = caja.id;
         venta.usuarioId = usuarioActual.id();
+        venta.usuarioNombre = usuarios.findByIdOptional(venta.usuarioId)
+                .map(usuario -> usuario.username)
+                .orElseThrow(() -> Errores.unauthorized("La sesión no es válida"));
         venta.metodoPago = solicitud.metodoPago();
         venta.total = total;
         venta.montoEfectivo = pago.efectivo();

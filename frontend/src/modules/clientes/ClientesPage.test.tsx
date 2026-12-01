@@ -215,6 +215,8 @@ async function pagarConEfectivoExacto(panel: HTMLElement) {
   const pago = await abrirModalPago(panel);
   fireEvent.click(within(pago).getByRole("button", { name: "Exacto" }));
   fireEvent.click(within(pago).getByRole("button", { name: "Confirmar pago" }));
+  const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+  fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
 }
 
 afterEach(() => {
@@ -297,12 +299,10 @@ describe("ClientesPage", () => {
     ).toBe(false);
     fireEvent.click(within(pago).getByRole("button", { name: "Exacto" }));
     fireEvent.click(within(pago).getByRole("button", { name: "Confirmar pago" }));
+    const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
 
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("dialog", { name: "Torre 1 Departamento 101" })).getByText("Pagado"),
-      ).toBeInTheDocument(),
-    );
+    await screen.findByRole("dialog", { name: "Venta finalizada" });
     const cobro = peticiones.mock.calls.find(([url, init]) =>
       url.includes("/fiados/1/pagar") && init?.method === "PATCH",
     );
@@ -331,6 +331,9 @@ describe("ClientesPage", () => {
 
     const billetera = await screen.findByRole("dialog", { name: "Yape o Plin" });
     fireEvent.click(within(billetera).getByRole("button", { name: "Plin" }));
+
+    const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
 
     await waitFor(() =>
       expect(
@@ -362,6 +365,9 @@ describe("ClientesPage", () => {
     fireEvent.click(within(pago).getByRole("button", { name: "Confirmar pago" }));
     const billetera = await screen.findByRole("dialog", { name: "Yape o Plin" });
     fireEvent.click(within(billetera).getByRole("button", { name: "Yape" }));
+
+    const confirmacion = await screen.findByRole("dialog", { name: "Confirmar venta" });
+    fireEvent.click(within(confirmacion).getByRole("button", { name: "Confirmar venta" }));
 
     await waitFor(() =>
       expect(

@@ -6,7 +6,6 @@ import { Topbar } from "./Topbar";
 
 export function AppLayout() {
   const [sidebarColapsado, setSidebarColapsado] = useState(false);
-
   return (
     <div className={`min-h-dvh bg-app ${sidebarColapsado ? "lg:pl-[88px]" : "lg:pl-[264px]"}`}>
       <Sidebar

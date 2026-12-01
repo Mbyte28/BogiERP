@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
-/** Refresco global para todo el sistema; las vistas operativas usan uno más rápido. */
-export const REFRESCO_AUTOMATICO = 10_000;
+/** Refresco global moderado; las vistas operativas usan uno más rápido. */
+export const REFRESCO_AUTOMATICO = 30_000;
 export const REFRESCO_RAPIDO = 5_000;
 
 export function crearQueryClient(): QueryClient {
@@ -9,7 +9,7 @@ export function crearQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         retry: 1,
-        staleTime: 0,
+        staleTime: 15_000,
         refetchOnMount: true,
         refetchOnWindowFocus: true,
         refetchOnReconnect: true,

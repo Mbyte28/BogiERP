@@ -92,6 +92,15 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
   return (await response.json()) as T;
 }
 
+async function download(path: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE}${path}`, { credentials: "include" });
+  if (!response.ok) {
+    const detalle = await leerCuerpo(response);
+    throw new ApiError(response.status, mensajeDeError(detalle, response.status), detalle);
+  }
+  return response.blob();
+}
+
 export const api = {
   get: <T>(path: string, options?: ApiRequestOptions) =>
     request<T>(path, { ...options, method: "GET" }),
@@ -110,4 +119,5 @@ export const api = {
 
   upload: <T>(path: string, formData: FormData, options?: ApiRequestOptions) =>
     request<T>(path, { ...options, method: "POST", body: formData }),
+  download,
 };

@@ -65,8 +65,11 @@ export const sesionApi = {
   crearUsuario: (datos: CrearUsuario) => api.post<Usuario>("/usuarios", datos),
   restablecerPassword: (id: number, password: string) =>
     api.post<Usuario>(`/usuarios/${id}/restablecer-password`, { password }),
+  cambiarEstado: (id: number) => api.put<Usuario>(`/usuarios/${id}/estado`, {}),
+  eliminarUsuario: (id: number) => api.delete<void>(`/usuarios/${id}`),
   roles: () => api.get<Rol[]>("/roles"),
   crearRol: (datos: CrearRol) => api.post<Rol>("/roles", datos),
   actualizarModulos: (id: number, modulos: ModuloKey[]) =>
     api.put<Rol>(`/roles/${id}/modulos`, { modulos }),
+  eliminarRol: (id: number) => api.delete<void>(`/roles/${id}`),
 };

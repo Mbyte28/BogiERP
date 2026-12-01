@@ -89,6 +89,7 @@ export interface VentaResponse {
   vuelto: string;
   medioTransferencia: MedioTransferencia | null;
   creadoEn: string;
+  usuarioNombre?: string;
   items: ItemVentaResponse[];
 }
 
