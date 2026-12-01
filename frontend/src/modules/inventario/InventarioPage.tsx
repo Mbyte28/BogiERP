@@ -1,8 +1,11 @@
-import { ModulePlaceholder } from "@/components/ModulePlaceholder";
-import { getModulo } from "@/lib/navigation";
-
-const modulo = getModulo("INVENTARIO");
+import { MermasPanel } from "./MermasPanel";
+import { ProductosPanel } from "./ProductosPanel";
 
 export default function InventarioPage() {
-  return <ModulePlaceholder modulo={modulo} />;
+  return (
+    <div className="space-y-6">
+      <ProductosPanel />
+      <MermasPanel />
+    </div>
+  );
 }

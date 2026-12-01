@@ -5,9 +5,10 @@ import { cn } from "@/lib/utils";
 interface SidebarNavItemProps {
   modulo: Modulo;
   onNavigate?: () => void;
+  compact?: boolean;
 }
 
-export function SidebarNavItem({ modulo, onNavigate }: SidebarNavItemProps) {
+export function SidebarNavItem({ modulo, onNavigate, compact = false }: SidebarNavItemProps) {
   const Icono = modulo.icono;
 
   return (
@@ -16,7 +17,8 @@ export function SidebarNavItem({ modulo, onNavigate }: SidebarNavItemProps) {
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+          "flex min-h-11 items-center rounded-xl text-sm font-medium transition-colors",
+          compact ? "justify-center px-2" : "gap-3 px-3",
           isActive
             ? "bg-primary-50 text-primary-600"
             : "text-ink-soft hover:bg-app hover:text-ink",
@@ -24,7 +26,7 @@ export function SidebarNavItem({ modulo, onNavigate }: SidebarNavItemProps) {
       }
     >
       <Icono size={19} strokeWidth={1.8} aria-hidden="true" />
-      <span className="truncate">{modulo.nombre}</span>
+      <span className={compact ? "sr-only" : "truncate"}>{modulo.nombre}</span>
     </NavLink>
   );
 }

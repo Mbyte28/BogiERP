@@ -12,7 +12,7 @@
   --color-primary-600: #8e3fbf;
 
   /* Superficies y texto */
-  --color-app: #f2f3f5;
+  --color-app: #ddd6f7;
   --color-surface: #ffffff;
   --color-line: #e2e6eb;
   --color-ink: #1f2330;
@@ -64,13 +64,125 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
   ::selection {
     background-color: var(--color-primary-50);
     color: var(--color-primary-600);
   }
+
+  /* Chromium/Edge/Safari: scrollbar-color no auto desactiva ::-webkit-scrollbar,
+     por eso se deja en auto y se ocultan los botones con los pseudoelementos. */
+  @supports selector(::-webkit-scrollbar) {
+    *,
+    *::before,
+    *::after {
+      scrollbar-color: auto;
+    }
+
+    *::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    *::-webkit-scrollbar-track,
+    *::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+      background-color: var(--color-primary-500);
+      background-clip: content-box;
+      border: 2px solid transparent;
+      border-radius: 9999px;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background-color: var(--color-primary-600);
+    }
+
+    *::-webkit-scrollbar-button,
+    *::-webkit-scrollbar-button:single-button,
+    *::-webkit-scrollbar-button:double-button,
+    *::-webkit-scrollbar-button:start,
+    *::-webkit-scrollbar-button:end,
+    *::-webkit-scrollbar-button:decrement,
+    *::-webkit-scrollbar-button:increment,
+    *::-webkit-scrollbar-button:start:decrement,
+    *::-webkit-scrollbar-button:end:increment,
+    *::-webkit-scrollbar-button:horizontal:decrement,
+    *::-webkit-scrollbar-button:horizontal:increment,
+    *::-webkit-scrollbar-button:horizontal:start:decrement,
+    *::-webkit-scrollbar-button:horizontal:end:increment,
+    *::-webkit-scrollbar-button:vertical:decrement,
+    *::-webkit-scrollbar-button:vertical:increment,
+    *::-webkit-scrollbar-button:vertical:start:decrement,
+    *::-webkit-scrollbar-button:vertical:end:increment {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+      border: 0 !important;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+  }
+
+  /* Firefox y navegadores sin ::-webkit-scrollbar. */
+  @supports not selector(::-webkit-scrollbar) {
+    *,
+    *::before,
+    *::after {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-primary-500) transparent;
+    }
+  }
+
+  input[type="month"],
+  input[type="date"] {
+    color-scheme: light;
+    accent-color: var(--color-primary-600);
+  }
+
+  input[type="month"]::-webkit-calendar-picker-indicator,
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    width: 18px;
+    height: 18px;
+    margin-left: 4px;
+    cursor: pointer;
+    opacity: 1;
+    background-color: var(--color-primary-600);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='3'%20y='4'%20width='18'%20height='18'%20rx='2'/%3E%3Cpath%20d='M16%202v4M8%202v4M3%2010h18'/%3E%3C/svg%3E");
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    -webkit-mask-size: contain;
+    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='3'%20y='4'%20width='18'%20height='18'%20rx='2'/%3E%3Cpath%20d='M16%202v4M8%202v4M3%2010h18'/%3E%3C/svg%3E");
+    mask-repeat: no-repeat;
+    mask-position: center;
+    mask-size: contain;
+  }
+
+  input[type="month"]::-webkit-calendar-picker-indicator:hover,
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    background-color: var(--color-primary-500);
+  }
 }
 
 @layer components {
+  /* Scroll propio para contenedores donde el navegador dibuja flechas. */
+  .scrollbar-oculto {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-oculto::-webkit-scrollbar {
+    display: none;
+  }
+
   .sheet-overlay[data-state="open"] {
     animation: fade-in 180ms ease-out;
   }

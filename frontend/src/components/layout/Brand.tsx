@@ -1,17 +1,28 @@
-import { Store } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export function Brand() {
+interface BrandProps {
+  compact?: boolean;
+  nombreClassName?: string;
+  iconClassName?: string;
+  vertical?: boolean;
+}
+
+export function Brand({
+  compact = false,
+  nombreClassName = "text-ink",
+  iconClassName,
+  vertical = false,
+}: BrandProps) {
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary-500 text-white shadow-[0_6px_18px_rgba(172,89,219,0.35)]">
-        <Store size={22} strokeWidth={1.8} aria-hidden="true" />
-      </div>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-bold leading-tight text-ink">
-          Tienda Condominio
+    <div className={cn(
+      compact ? "flex justify-center" : vertical ? "flex flex-col items-center gap-2" : "flex items-center gap-3",
+    )}>
+      <img src="/favicon.png" alt="" className={cn("size-11 shrink-0 object-contain", iconClassName)} />
+      {!compact && <div className="min-w-0">
+         <p className={cn("truncate font-bold leading-tight", vertical ? "text-lg" : "text-sm", nombreClassName)}>
+          BogiCondominios
         </p>
-        <p className="truncate text-[11px] text-ink-soft">Inventario · Ventas · Fiados</p>
-      </div>
+      </div>}
     </div>
   );
 }
